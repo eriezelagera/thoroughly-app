@@ -1,0 +1,255 @@
+{
+  "schemaVersion": 1,
+  "version": "1.0.0",
+  "rules": [
+    {
+      "id": "npm-packages",
+      "adapter": "npm",
+      "label": "npm packages",
+      "components": [
+        ".npm",
+        "_cacache"
+      ],
+      "note": "Future installs may need to download packages again.",
+      "purpose": "Stores package data for reuse by npm.",
+      "impact": "Future installs may download packages again."
+    },
+    {
+      "id": "npx-tools",
+      "adapter": "npx",
+      "label": "npx tools",
+      "components": [
+        ".npm",
+        "_npx"
+      ],
+      "note": "Future installs may need to download packages again.",
+      "purpose": "Stores copies of tools used by npx.",
+      "impact": "The tool may need to download again."
+    },
+    {
+      "id": "brew-downloads",
+      "adapter": "homebrew",
+      "label": "Homebrew downloads",
+      "components": [
+        "Library",
+        "Caches",
+        "Homebrew",
+        "downloads"
+      ],
+      "note": "Cached installers only. Homebrew may recreate download links later.",
+      "purpose": "Stores downloaded Homebrew installers.",
+      "impact": "Future installs may need another download."
+    },
+    {
+      "id": "pip-downloads",
+      "adapter": "pip",
+      "label": "pip downloads",
+      "components": [
+        "Library",
+        "Caches",
+        "pip",
+        "http-v2"
+      ],
+      "note": "Future installs may need to download packages again.",
+      "purpose": "Stores downloaded Python package responses.",
+      "impact": "Future installs may need another download."
+    },
+    {
+      "id": "gradle-jars",
+      "adapter": "gradle",
+      "label": "Gradle JAR cache",
+      "components": [
+        ".gradle",
+        "caches",
+        "jars-9"
+      ],
+      "note": "Gradle may regenerate JARs on the next build.",
+      "purpose": "Stores generated Java archives for Gradle builds.",
+      "impact": "The next build may take longer."
+    },
+    {
+      "id": "steam-cache",
+      "adapter": "steam",
+      "label": "Steam • Cache",
+      "components": [
+        "Library",
+        "Caches",
+        "Steam",
+        "config",
+        "htmlcache",
+        "Default",
+        "Cache"
+      ],
+      "note": "Web interface cache. Excludes games, saves and account settings.",
+      "purpose": "Stores resources used by the Steam web interface.",
+      "impact": "The interface may load more slowly while resources are fetched."
+    },
+    {
+      "id": "steam-code",
+      "adapter": "steam",
+      "label": "Steam • Code Cache",
+      "components": [
+        "Library",
+        "Caches",
+        "Steam",
+        "config",
+        "htmlcache",
+        "Default",
+        "Code Cache"
+      ],
+      "note": "Web interface cache. Excludes games, saves and account settings.",
+      "purpose": "Stores resources used by the Steam web interface.",
+      "impact": "The interface may load more slowly while resources are fetched."
+    },
+    {
+      "id": "air-downloads",
+      "adapter": "air",
+      "label": "JetBrains Air downloads",
+      "components": [
+        "Library",
+        "Caches",
+        "JetBrains",
+        "Air",
+        "download-api",
+        "downloads"
+      ],
+      "note": "Future installs may need to download packages again.",
+      "purpose": "Stores resources downloaded by JetBrains Air.",
+      "impact": "Air may fetch these resources again."
+    },
+    {
+      "id": "air-artifacts",
+      "adapter": "air",
+      "label": "JetBrains Air • downloaded_artifacts",
+      "components": [
+        "Library",
+        "Caches",
+        "JetBrains",
+        "Air",
+        "downloaded_artifacts"
+      ],
+      "note": "Air may download or regenerate these cached resources.",
+      "purpose": "Stores resources downloaded by JetBrains Air.",
+      "impact": "Air may fetch these resources again."
+    },
+    {
+      "id": "air-code",
+      "adapter": "air",
+      "label": "JetBrains Air • downloaded-code-cache",
+      "components": [
+        "Library",
+        "Caches",
+        "JetBrains",
+        "Air",
+        "downloaded-code-cache"
+      ],
+      "note": "Air may download or regenerate these cached resources.",
+      "purpose": "Stores resources downloaded by JetBrains Air.",
+      "impact": "Air may fetch these resources again."
+    },
+    {
+      "id": "air-web",
+      "adapter": "airWeb",
+      "label": "JetBrains Air • cef_cache",
+      "components": [
+        "Library",
+        "Caches",
+        "JetBrains",
+        "Air",
+        "cef_cache"
+      ],
+      "note": "Air may download or regenerate these cached resources.",
+      "purpose": "Stores JetBrains Air web resources.",
+      "impact": "Loading may take longer while resources are rebuilt."
+    },
+    {
+      "id": "codex-cache",
+      "adapter": "codex",
+      "label": "Codex • Web cache",
+      "components": [
+        "Library",
+        "Caches",
+        "Codex",
+        "Default",
+        "Cache",
+        "Cache_Data"
+      ],
+      "note": "Cached web resources. Excludes session history.",
+      "purpose": "Stores resources used by the Codex interface.",
+      "impact": "The next launch may take longer."
+    },
+    {
+      "id": "codex-js",
+      "adapter": "codex",
+      "label": "Codex • JavaScript",
+      "components": [
+        "Library",
+        "Caches",
+        "Codex",
+        "Default",
+        "Code Cache",
+        "js"
+      ],
+      "note": "Cached web resources. Excludes session history.",
+      "purpose": "Stores resources used by the Codex interface.",
+      "impact": "The next launch may take longer."
+    },
+    {
+      "id": "uv-packages",
+      "adapter": "uv",
+      "label": "uv packages",
+      "components": [
+        ".cache",
+        "uv"
+      ],
+      "note": "Managed by uv. May include active tools and linked environments. Review only.",
+      "purpose": "Stores packages and potentially linked environments for uv.",
+      "impact": "Changing these files may disrupt active tools."
+    },
+    {
+      "id": "xcode-sdk",
+      "adapter": "xcode",
+      "label": "Xcode • SDKExplicitPrecompiledModules",
+      "components": [
+        "Library",
+        "Developer",
+        "Xcode",
+        "DerivedData",
+        "SDKExplicitPrecompiledModules"
+      ],
+      "note": "Shared compiler cache. Xcode rebuilds it when needed.",
+      "purpose": "Stores shared compiler data for Xcode builds.",
+      "impact": "Xcode may take longer to build while it recreates these files."
+    },
+    {
+      "id": "xcode-module",
+      "adapter": "xcode",
+      "label": "Xcode • ModuleCache.noindex",
+      "components": [
+        "Library",
+        "Developer",
+        "Xcode",
+        "DerivedData",
+        "ModuleCache.noindex"
+      ],
+      "note": "Shared compiler cache. Xcode rebuilds it when needed.",
+      "purpose": "Stores shared compiler data for Xcode builds.",
+      "impact": "Xcode may take longer to build while it recreates these files."
+    },
+    {
+      "id": "xcode-stat",
+      "adapter": "xcode",
+      "label": "Xcode • SDKStatCaches.noindex",
+      "components": [
+        "Library",
+        "Developer",
+        "Xcode",
+        "DerivedData",
+        "SDKStatCaches.noindex"
+      ],
+      "note": "Shared compiler cache. Xcode rebuilds it when needed.",
+      "purpose": "Stores shared compiler data for Xcode builds.",
+      "impact": "Xcode may take longer to build while it recreates these files."
+    }
+  ]
+}

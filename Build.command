@@ -1,0 +1,26 @@
+#!/bin/zsh
+set -euo pipefail
+cd "${0:A:h}"
+[[ $# == 0 || ( $# == 1 && "${1:-}" == --build-only ) ]] || { echo "Usage: ./Build.command [--build-only]" >&2; exit 2; }
+[[ ! -L dist && ! -L .build ]] || { echo "Refusing linked output directory." >&2; exit 1; }
+mkdir -p .build dist
+derived="$PWD/.build/Direct"
+xcodebuild -project Thoroughly.xcodeproj -scheme Thoroughly -configuration Release \
+    -destination 'platform=macOS' -derivedDataPath "$derived" build
+app="$PWD/dist/Thoroughly.app"
+stage="$(mktemp -d "$PWD/dist/.build.XXXXXXXX")"
+ditto "$derived/Build/Products/Release/Thoroughly.app" "$stage/Thoroughly.app"
+codesign --verify --strict "$stage/Thoroughly.app"
+catalog="ThoroughlyCore_ThoroughlyCore.bundle/Contents/Resources/builtin/catalog.json"
+cmp "Packages/ThoroughlyCore/Sources/ThoroughlyCore/Plugins/builtin/catalog.json" \
+    "$stage/Thoroughly.app/Contents/Resources/$catalog"
+[[ "$(plutil -extract CFBundleIdentifier raw "$stage/Thoroughly.app/Contents/Info.plist")" == com.prgrnnr.Thoroughly ]]
+if [[ -e "$app" || -L "$app" ]]; then
+    [[ -d "$app" && ! -L "$app" ]] || { echo "Unexpected output path. Existing item preserved." >&2; exit 1; }
+    mv "$app" "$stage/previous.app"
+    echo "Previous build retained at $stage/previous.app"
+fi
+mv "$stage/Thoroughly.app" "$app"
+rmdir "$stage" 2>/dev/null || true
+echo "Built $app"
+if [[ $# == 0 ]]; then open "$app"; fi

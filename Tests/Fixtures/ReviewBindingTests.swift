@@ -1,0 +1,630 @@
+import SwiftUI
+import XCTest
+import ThoroughlyCore
+
+/// Unhosted private harness. No production scanner, journal, picker or Trash adapter.
+enum Review {
+    static let stagingHelp = "Unavailable"
+    static func recover() throws -> Receipt? { nil }
+    @MainActor static var failDismiss = false
+    @MainActor static func dismiss(_ receipt: Receipt) throws {
+        if failDismiss { throw CancellationError() }
+    }
+    static func recoveryMessage(_ error: Error) -> String { "Blocked" }
+    @MainActor static var sample: URL?
+    @MainActor static var busy: Bool?
+    @TaskLocal static var emptyInventory = false
+    @MainActor static func scan(_ request: ScanRequest, using coordinator: ScanCoordinator) async -> ScanSnapshot {
+        if emptyInventory { return RecoveryFixture.inventory(request) }
+        if let busy { return RecoveryFixture.preview(request, busy: busy) }
+        if let sample, let result = try? RecoveryFixture.accessInventory(request, generated: sample) { return result }
+        return RecoveryFixture.websiteInventory(request)
+    }
+    static func moveToTrash(_ entries: [Entry]) throws -> Receipt {
+        if entries.count == 1, entries.first?.independent == true {
+            return RecoveryFixture.scopedReceipt(entries, moved: true, saveFailed: true)
+        }
+        if entries.count == 1, entries.first?.rule.title == "Demo • Preview" {
+            return RecoveryFixture.scopedReceipt(entries, moved: calls.scopedMove)
+        }
+        calls.record(entries.map(\.id))
+        throw CancellationError()
+    }
+
+    // Dispatch is detached, while assertions and user intent live on MainActor.
+    final class Calls: @unchecked Sendable {
+        private let lock = NSLock()
+        private var batches = [[String]]()
+        private var moved = false
+        var scopedMove: Bool {
+            get { lock.withLock { moved } }
+            set { lock.withLock { moved = newValue } }
+        }
+        func record(_ ids: [String]) { lock.withLock { batches.append(ids) } }
+        var all: [[String]] { lock.withLock { batches } }
+    }
+    static let calls = Calls()
+}
+
+@MainActor
+final class ReviewBindingTests: XCTestCase {
+    func testSettingsPersistWithoutTransferringSelectionOrConfirmation() async throws {
+        let domain = "local.thoroughly.settings." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let model = ReviewModel(preferences: defaults)
+        XCTAssertEqual(model.appearance, .system)
+        XCTAssertTrue(model.exclusions.isEmpty)
+        model.appearance = .dark
+        model.defaultGrouping = .location
+        model.start()
+        model.exclude(.npm, enabled: true)
+        XCTAssertTrue(model.exclusions.isEmpty)
+        try await idle(model)
+        XCTAssertEqual(model.selection?.grouping, .location)
+        let row = try XCTUnwrap(model.selection?.visible.first(where: \.selectable))
+        model.toggle(row)
+        model.exclude(.npm, enabled: true)
+        XCTAssertTrue(model.exclusions.isEmpty)
+        model.review()
+        let plan = try XCTUnwrap(model.plan)
+        model.exclude(.npm, enabled: true)
+        XCTAssertTrue(model.exclusions.isEmpty)
+        model.cancel()
+        model.clear()
+        model.exclude(.npm, enabled: true)
+        XCTAssertNil(model.selection)
+        model.confirm(plan.id)
+        XCTAssertTrue(model.idle)
+        let next = ReviewModel(preferences: defaults)
+        XCTAssertEqual(next.appearance, .dark)
+        XCTAssertEqual(next.defaultGrouping, .location)
+        XCTAssertEqual(next.exclusions, [.npm])
+        next.exclude(.npm, enabled: false)
+        XCTAssertTrue(ReviewModel(preferences: defaults).exclusions.isEmpty)
+    }
+
+    func testAboutMatchesBuiltProduct() throws {
+        let products = Bundle(for: Self.self).bundleURL.deletingLastPathComponent()
+        let app = try XCTUnwrap(Bundle(url: products.appendingPathComponent("Thoroughly.app")))
+        let version = try XCTUnwrap(app.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
+        let build = try XCTUnwrap(app.object(forInfoDictionaryKey: "CFBundleVersion") as? String)
+        XCTAssertTrue(AboutThoroughly.version(app).contains("\(version) (\(build))"))
+        XCTAssertEqual(AboutThoroughly.repository.absoluteString, "https://github.com/eriezelagera/thoroughly-app")
+    }
+
+    private func idle(_ model: ReviewModel) async throws {
+        let deadline = ContinuousClock.now + .seconds(3)
+        while !model.idle && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(model.idle)
+    }
+
+    func testUnwrittenDestinationSurvivesDismissFailureRetryAndReopen() async throws {
+        let model = ReviewModel()
+        model.recover()
+        model.start()
+        try await idle(model)
+        model.toggle(try XCTUnwrap(model.selection?.visible.first))
+        model.review()
+        model.confirm(try XCTUnwrap(model.plan).id)
+        try await idle(model)
+        let record = try XCTUnwrap(model.receipt)
+        XCTAssertTrue(record.persistenceFailed)
+        let destination = try XCTUnwrap(record.items.first?.destination)
+        Review.failDismiss = true
+        model.dismissReceipt(record)
+        Review.failDismiss = false
+        XCTAssertNotNil(model.journalError)
+        model.retryReceipt()
+        XCTAssertEqual(model.receipt?.items.first?.destination, destination)
+        model.closeWindow()
+        model.recover()
+        XCTAssertEqual(model.receipt?.id, record.id)
+        XCTAssertEqual(model.receipt?.items.first?.destination, destination)
+        XCTAssertTrue(model.showingReceipt)
+        XCTAssertFalse(model.mayChoose)
+        model.dismissReceipt(record)
+        XCTAssertNil(model.receipt)
+        XCTAssertNil(model.journalError)
+    }
+
+    func testRollbackRetainsWorkerAndDestinationWhenWindowIsRecreated() async throws {
+        let session = DashboardSession()
+        let first = Dashboard(session: session)
+        let rows = RecoveryFixture.websiteInventory(ScanRequest()).entries
+        let result = RecoveryFixture.scopedReceipt([rows[0]], moved: true, saveFailed: true)
+        first.session.worker = Task { result }
+        first.session.closeWindow()
+        let reopened = Dashboard(session: session)
+        let task = try XCTUnwrap(reopened.session.worker)
+        XCTAssertTrue(task.isCancelled)
+        let live = try await task.value
+        first.session.worker = nil
+        first.session.recovery.retain(live)
+        Review.failDismiss = true
+        defer { Review.failDismiss = false }
+        XCTAssertThrowsError(try reopened.session.recovery.dismiss(live))
+        try reopened.session.recovery.reload()
+        let retained = try XCTUnwrap(reopened.session.recovery.record)
+        XCTAssertEqual(retained.id, result.id)
+        XCTAssertEqual(retained.items.first?.destination?.path, "/Example/.Trash/Preview")
+        Review.failDismiss = false
+        try reopened.session.recovery.dismiss(retained)
+        XCTAssertNil(first.session.recovery.record)
+    }
+
+    func testIdleOwnerRequiresFreshUnselectedScan() async throws {
+        Review.busy = true
+        defer { Review.busy = nil }
+        let model = ReviewModel()
+        model.start()
+        try await idle(model)
+        let locked = try XCTUnwrap(model.selection?.visible.first)
+        XCTAssertEqual(locked.accessState, .inUse)
+        XCTAssertNil(locked.inspectionTarget)
+        Review.busy = false
+        model.toggle(locked)
+        XCTAssertFalse(model.mayReview)
+        model.rescan()
+        try await idle(model)
+        let available = try XCTUnwrap(model.selection?.visible.first)
+        XCTAssertEqual(available.id, locked.id)
+        XCTAssertTrue(available.selectable)
+        XCTAssertFalse(model.mayReview)
+    }
+
+    func testIconLookupRejectsAmbiguousAndMismatchedApps() throws {
+        let rows = RecoveryFixture.websiteInventory(ScanRequest()).entries
+        let safari = try XCTUnwrap(ApplicationIcon.hint(for: rows))
+        XCTAssertEqual(safari.bundleID, "com.apple.Safari")
+        XCTAssertNil(ApplicationIcon.image(safari) { _ in [] })
+        let (other, _) = try RecoveryFixture.discoveryBinding()
+        XCTAssertNil(ApplicationIcon.image(safari) { _ in [other] })
+        let candidates = NSWorkspace.shared.urlsForApplications(withBundleIdentifier: safari.bundleID)
+        if candidates.count == 1, let installed = candidates.first {
+            XCTAssertNil(ApplicationIcon.image(safari) { _ in [installed, other] })
+            let image = try XCTUnwrap(ApplicationIcon.image(safari))
+            XCTAssertTrue(image.isValid)
+            XCTAssertTrue(image === ApplicationIcon.image(safari))
+        }
+    }
+
+    func testReviewAppearanceAndMixedGroupAccessibility() async throws {
+        for dark in [false, true] {
+            let model = ReviewModel()
+            model.start()
+            try await idle(model)
+            let rows = try XCTUnwrap(model.selection?.visible)
+            model.toggle(rows[0])
+            model.toggle(rows[2])
+            func path(_ components: String...) -> String {
+                components.map { "\($0.utf8.count):\($0)" }.joined()
+            }
+            model.expanded = [path("Safari"), path("Safari", "Website Cache"),
+                              path("Safari", "Website Cache", rows[0].location),
+                              path("Safari", "Cookies and Site Data")]
+            let size = NSSize(width: dark ? 540 : 820, height: 560)
+            let host = NSHostingView(rootView: ReviewWindow(model: model)
+                .frame(width: size.width, height: size.height)
+                .background(Color(nsColor: .windowBackgroundColor))
+                .environment(\.colorScheme, dark ? .dark : .light))
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
+                                  styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            window.contentView = host
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(150))
+            host.layoutSubtreeIfNeeded()
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let image = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            let attachment = XCTAttachment(data: image, uniformTypeIdentifier: "public.png")
+            attachment.name = dark ? "Review-dark" : "Review-light"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            func buttons(in view: NSView) -> [NSButton] {
+                view.subviews.compactMap { $0 as? NSButton } + view.subviews.flatMap { buttons(in: $0) }
+            }
+            let group = try XCTUnwrap(buttons(in: host).first {
+                $0.accessibilityLabel()?.contains("Safari") == true && $0.allowsMixedState
+            })
+            XCTAssertEqual(group.state, .mixed)
+            XCTAssertTrue(group.isEnabled)
+            let protected = try XCTUnwrap(buttons(in: host).first {
+                $0.accessibilityLabel()?.contains("Cookies and Site Data") == true && $0.allowsMixedState
+            })
+            XCTAssertFalse(protected.isEnabled)
+            XCTAssertEqual(model.selection?.selectedBytes, 104_000_000)
+        }
+    }
+
+    func testConfirmedFilterIsClearedOnReturnHome() async throws {
+        let model = ReviewModel()
+        let url = URL(fileURLWithPath: "/Example/Safari")
+        model.start(confirmedFilter: url)
+        try await idle(model)
+        XCTAssertEqual(model.selection?.snapshot.request.dropped, url)
+        XCTAssertFalse(model.mayReview)
+        model.home()
+        XCTAssertNil(model.drop)
+        XCTAssertNil(model.selection)
+    }
+
+    func testReviewBindsExactHiddenSelectionOnce() async throws {
+        let model = ReviewModel()
+        model.start()
+        try await idle(model)
+        let rows = try XCTUnwrap(model.selection?.visible)
+        XCTAssertEqual(rows.count, 4)
+        model.toggle(rows[0])
+        model.toggle(rows[2])
+        model.toggle(rows[3])
+        model.grouping = .location
+        model.query = "header"
+        XCTAssertEqual(model.selection?.hiddenCount, 1)
+        XCTAssertEqual(model.selection?.selectedBytes, 104_000_000)
+        model.review()
+        let sheet = NSHostingView(rootView: ConfirmationSheet(model: model))
+        XCTAssertGreaterThan(sheet.fittingSize.height, 300)
+        let first = try XCTUnwrap(model.plan)
+        model.cancel()
+        model.confirm(first.id)
+        XCTAssertTrue(Review.calls.all.isEmpty)
+        model.review()
+        let current = try XCTUnwrap(model.plan)
+        model.confirm(current.id)
+        model.confirm(current.id)
+        try await idle(model)
+        XCTAssertEqual(Review.calls.all, [[rows[0].id, rows[2].id]])
+        XCTAssertNil(model.plan)
+        XCTAssertFalse(model.mayChoose)
+    }
+
+    func testCancelAndRescanInvalidateReview() async throws {
+        let model = ReviewModel()
+        model.start()
+        model.stop()
+        XCTAssertNil(model.selection)
+        model.start()
+        try await idle(model)
+        let row = try XCTUnwrap(model.selection?.visible.first)
+        model.toggle(row)
+        model.review()
+        let plan = try XCTUnwrap(model.plan)
+        model.remove(row)
+        XCTAssertFalse(model.reviewing)
+        model.rescan()
+        try await idle(model)
+        model.confirm(plan.id)
+        XCTAssertNil(model.plan)
+        XCTAssertEqual(model.selection?.selected.count, 0)
+        XCTAssertNotEqual(model.selection?.snapshot.request.generation, plan.generation)
+    }
+
+    func testExplicitGrantWrongFolderCancelAndRevocation() async throws {
+        let fm = FileManager.default
+        // Match PathSafety's exact descriptor path even when Foundation aliases /private/var.
+        let raw = try XCTUnwrap(realpath(fm.temporaryDirectory.path, nil))
+        defer { free(raw) }
+        let root = URL(fileURLWithPath: String(cString: raw), isDirectory: true)
+            .appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: root, withIntermediateDirectories: false)
+        defer {
+            FolderPicker.response = nil
+            Review.sample = nil
+            Review.calls.scopedMove = false
+            try? fm.removeItem(at: root)
+        }
+        Review.sample = root
+        var requests = 0
+        FolderPicker.response = { _ in requests += 1; return nil }
+        let model = ReviewModel()
+        model.recover()
+        model.start()
+        try await idle(model)
+        XCTAssertEqual(requests, 0)
+        let blocked = try XCTUnwrap(model.selection?.visible.first)
+        let unaffected = try XCTUnwrap(model.selection?.visible.last)
+        XCTAssertEqual(blocked.accessState, .needed)
+        _ = try XCTUnwrap(blocked.inspectionTarget)
+        model.toggle(unaffected)
+        model.grant(blocked)
+        XCTAssertEqual(requests, 1)
+        XCTAssertEqual(model.selection?.selected, [unaffected.id])
+        FolderPicker.response = { _ in requests += 1; return root }
+        model.grant(blocked)
+        XCTAssertEqual(requests, 2)
+        XCTAssertNil(model.requestedFolder)
+        XCTAssertEqual(model.selection?.selected, [unaffected.id])
+        FolderPicker.response = { url in requests += 1; return url }
+        model.grant(blocked)
+        try await idle(model)
+        XCTAssertEqual(requests, 3)
+        XCTAssertEqual(model.selection?.visible.count, 1)
+        XCTAssertFalse(model.mayReview)
+        let granted = try XCTUnwrap(model.selection?.visible.first)
+        _ = try XCTUnwrap(model.requestedFolder)
+        XCTAssertEqual(granted.id, blocked.id)
+        model.toggle(granted)
+        model.review()
+        let plan = try XCTUnwrap(model.plan)
+        try fm.moveItem(at: granted.rule.url, to: root.appendingPathComponent("moved"))
+        let calls = Review.calls.all
+        model.confirm(plan.id)
+        XCTAssertNil(model.plan)
+        XCTAssertFalse(model.reviewing)
+        XCTAssertNil(model.requestedFolder)
+        XCTAssertEqual(requests, 3)
+        XCTAssertEqual(Review.calls.all, calls)
+
+        // Re-grant a generated folder. Close synchronously before the main actor can
+        // observe completion, even if the recording adapter has already returned.
+        try fm.moveItem(at: root.appendingPathComponent("moved"), to: granted.rule.url)
+        model.start()
+        try await idle(model)
+        model.grant(try XCTUnwrap(model.selection?.visible.first))
+        try await idle(model)
+        model.toggle(try XCTUnwrap(model.selection?.visible.first))
+        model.review()
+        model.confirm(try XCTUnwrap(model.plan).id)
+        XCTAssertFalse(model.idle)
+        model.closeWindow()
+        try await idle(model)
+        model.recover()
+        XCTAssertNil(model.requestedFolder)
+        let pending = try XCTUnwrap(model.receipt)
+        XCTAssertEqual(pending.items.first?.state, .pending)
+        XCTAssertEqual(pending.items.map(\.id), [granted.id])
+        model.dismissReceipt(pending)
+        XCTAssertTrue(model.idle)
+        XCTAssertNil(model.selection)
+
+        // A successful receipt for the inspected unit ends that exact scope.
+        Review.calls.scopedMove = true
+        model.start()
+        try await idle(model)
+        model.grant(try XCTUnwrap(model.selection?.visible.first))
+        try await idle(model)
+        model.toggle(try XCTUnwrap(model.selection?.visible.first))
+        model.review()
+        model.confirm(try XCTUnwrap(model.plan).id)
+        try await idle(model)
+        let completed = try XCTUnwrap(model.receipt)
+        XCTAssertEqual(completed.items.first?.state, .moved)
+        try fm.moveItem(at: granted.rule.url, to: root.appendingPathComponent("moved"))
+        model.revalidateAccess()
+        model.dismissReceipt(completed)
+        XCTAssertNil(model.requestedFolder)
+        XCTAssertTrue(model.idle)
+        XCTAssertNil(model.selection)
+        XCTAssertEqual(model.notice, "The inspected folder was moved to Trash. Its access session has ended.")
+        XCTAssertEqual(requests, 5)
+    }
+}
+
+@MainActor
+final class PluginBindingTests: XCTestCase {
+    func testDiscoveryBindsOnlyFreshPatternsAndRendersBothStates() async throws {
+        let (app, store) = try RecoveryFixture.discoveryBinding()
+        let review = ReviewModel()
+        let calls = Review.calls.all
+        let session = DiscoveryDraft(app: app, review: review, store: store)
+        // A released NSHostingView sends onDisappear asynchronously. Keep the
+        // snapshots alive until the shared session has finished its save.
+        var windows = [NSWindow]()
+        defer { windows.forEach { $0.close() } }
+        func discover() async throws -> DiscoveryScope {
+            session.start()
+            let deadline = ContinuousClock.now + .seconds(4)
+            while session.busy && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+            return try XCTUnwrap(session.scope)
+        }
+        func render(_ label: String, dark: Bool) async throws {
+            let size = NSSize(width: 680, height: 590)
+            let host = NSHostingView(rootView: DiscoveryWindow(session: session)
+                .frame(width: size.width, height: size.height)
+                .background(Color(nsColor: .windowBackgroundColor))
+                .environment(\.colorScheme, dark ? .dark : .light))
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
+                                  styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            windows.append(window)
+            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            window.contentView = host
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(200))
+            host.layoutSubtreeIfNeeded()
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let image = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            let attachment = XCTAttachment(data: image, uniformTypeIdentifier: "public.png")
+            attachment.name = label
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        let first = try await discover()
+        XCTAssertTrue(session.selected.isEmpty)
+        XCTAssertEqual(first.length, 1_100_000_000)
+        try await render("Discovery-empty", dark: false)
+        let current = try await discover()
+        for row in first.folders { session.include(row, true) }
+        XCTAssertTrue(session.selected.isEmpty)
+        for row in current.folders { session.include(row, true) }
+        XCTAssertEqual(session.selected.count, 2)
+        session.days = "60"
+        try await render("Discovery-selected", dark: true)
+        session.edit()
+        let manager = session.manager
+        let draft = try XCTUnwrap(manager.draft)
+        let preview = try await store.preview(draft.document, app: app, in: XCTUnwrap(manager.state),
+                                              source: XCTUnwrap(draft.source))
+        XCTAssertEqual(preview.matches.map(\.length).sorted(), [14_000_000, 120_000_000])
+        draft.preview = preview
+        manager.change { store, _ in try await store.save(draft.document, reviewed: preview, replacing: nil) }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while manager.busy && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(manager.savedDiscovery)
+        let entries = RecoveryFixture.reopenDiscovery(store).entries
+        let hint = try XCTUnwrap(ApplicationIcon.hint(for: entries))
+        XCTAssertEqual(hint.installation, app)
+        XCTAssertEqual(hint.bundleID, "com.paperstudio.mac")
+        XCTAssertNotNil(ApplicationIcon.image(hint) { _ in XCTFail("Ignore unrelated installations"); return [] })
+        XCTAssertNil(ApplicationIcon.hint(for: entries + RecoveryFixture.websiteInventory(ScanRequest()).entries))
+        XCTAssertNil(review.selection)
+        XCTAssertEqual(Review.calls.all, calls)
+    }
+
+    func testCancelledDiscoveryCannotPublishOrSelect() async throws {
+        let model = ReviewModel()
+        let app = try RecoveryFixture.pluginExample().0
+        let draft = DiscoveryDraft(app: app, review: model)
+        XCTAssertTrue(draft.selected.isEmpty)
+        draft.start()
+        XCTAssertTrue(draft.busy)
+        draft.cancel()
+        await Task.yield()
+        XCTAssertFalse(draft.busy)
+        XCTAssertNil(draft.scope)
+        XCTAssertNil(draft.manager.draft)
+        XCTAssertTrue(draft.selected.isEmpty)
+        XCTAssertNil(model.selection)
+    }
+
+    func testInvalidYAMLRemainsEditableWithoutChangingForm() throws {
+        let initial = PluginDocument.draft(example: true)
+        let draft = PluginDraft(initial)
+        try draft.switchMode()
+        let invalid = draft.yaml + "---"
+        draft.yaml = invalid
+        XCTAssertThrowsError(try draft.switchMode())
+        XCTAssertEqual(draft.yaml, invalid)
+        XCTAssertTrue(draft.advanced)
+        XCTAssertEqual(draft.document, initial)
+    }
+}
+
+extension PluginBindingTests {
+    func testOfflineDraftInvalidationAndNativePresentation() async throws {
+        let model = ReviewModel()
+        let manager = PluginManager(model)
+        await manager.reload()
+        let store = PluginHost.store
+        let initial = try XCTUnwrap(manager.state)
+        XCTAssertFalse(initial.readOnly)
+        let draft = PluginDraft(.draft(example: true))
+        manager.draft = draft
+        try draft.choose()
+        let app = try XCTUnwrap(draft.app)
+        try draft.switchMode()
+        try draft.switchMode()
+        draft.preview = try await store.preview(draft.document, app: app, in: initial)
+        XCTAssertEqual(draft.preview?.matches.count, 1)
+        draft.document.name = "Studio Previews"
+        XCTAssertNil(draft.preview)
+        let unchanged = await store.load()
+        XCTAssertEqual(unchanged, initial)
+        let preview = try await store.preview(draft.document, app: app, in: initial)
+        let sample = try XCTUnwrap(preview.matches.first?.url)
+        let bytes = try Data(contentsOf: sample)
+        let saved = try await store.save(draft.document, reviewed: preview, replacing: nil)
+        let item = try XCTUnwrap(saved.items.first { $0.source == .personal })
+        manager.open(item)
+        let edit = try XCTUnwrap(manager.draft)
+        XCTAssertEqual(edit.document.version, "1.0.1")
+        let changed = try await store.preview(edit.document, app: app, in: saved)
+        let updated = try await store.save(edit.document, reviewed: changed, replacing: item.id)
+        let disabled = try await store.setEnabled(false, id: item.id, in: updated)
+        XCTAssertEqual(disabled.items.first { $0.id == item.id }?.enabled, false)
+        let removed = try await store.remove(item.id, in: disabled)
+        XCTAssertEqual(removed.items, initial.items)
+        XCTAssertEqual(try Data(contentsOf: sample), bytes)
+
+        let synthetic = PluginDraft(.draft(example: true), app: URL(filePath: "/Applications/Paper Studio.app"))
+        manager.draft = synthetic
+        let size = NSSize(width: 700, height: 790)
+        let host = NSHostingView(rootView: PluginEditor(draft: synthetic, manager: manager)
+            .frame(width: size.width, height: size.height)
+            .background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .light))
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(150))
+        host.layoutSubtreeIfNeeded()
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        let image = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+        let attachment = XCTAttachment(data: image, uniformTypeIdentifier: "public.png")
+        attachment.name = "Plugin-editor"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    func testChangingPluginsRevokesExistingConfirmation() async throws {
+        let model = ReviewModel()
+        model.start()
+        let deadline = ContinuousClock.now + .seconds(3)
+        while !model.idle && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        model.toggle(try XCTUnwrap(model.selection?.visible.first))
+        model.review()
+        let plan = try XCTUnwrap(model.plan)
+        model.pluginsChanged()
+        XCTAssertFalse(model.reviewing)
+        XCTAssertNil(model.selection)
+        model.confirm(plan.id)
+        XCTAssertNil(model.work)
+    }
+}
+
+extension PluginBindingTests {
+    func testBrowseDefaultsOffAndAConfirmedOperationBlocksApproval() async throws {
+        let review = ReviewModel()
+        let manager = PluginManager(review)
+        await manager.reload()
+        XCTAssertFalse(manager.allowChecks)
+        XCTAssertFalse(manager.automaticChecks)
+        XCTAssertFalse(manager.store.catalogAvailable)
+        XCTAssertNil(manager.offer)
+        manager.refresh()
+        XCTAssertFalse(manager.checking)
+        review.reviewing = true
+        XCTAssertFalse(manager.canApprove)
+        review.reviewing = false
+        XCTAssertTrue(manager.canApprove)
+    }
+}
+
+extension PluginBindingTests {
+    func testSessionOptInScheduledRefreshAndRevocationOfChoice() async throws {
+        let store = try RecoveryFixture.catalogBinding()
+        let review = ReviewModel()
+        let manager = PluginManager(review, store: store)
+        await manager.reload()
+        manager.refresh()
+        XCTAssertFalse(manager.checking)
+        XCTAssertNil(manager.state?.sequence)
+        manager.allowChecks = true
+        XCTAssertNil(manager.state?.sequence)
+        manager.automaticChecks = true
+        try await manager.scheduledCheck(after: .milliseconds(10))
+        await manager.refreshTask?.value
+        XCTAssertEqual(manager.state?.sequence, 1)
+        XCTAssertEqual(manager.state?.offers.count, 1)
+        XCTAssertFalse(manager.state?.items.contains { $0.source == .community } ?? true)
+        manager.endChecks()
+        try await manager.scheduledCheck(after: .milliseconds(10))
+        XCTAssertFalse(manager.automaticChecks)
+        XCTAssertFalse(manager.allowChecks)
+        XCTAssertEqual(manager.state?.sequence, 1)
+        let reopened = PluginManager(review, store: store)
+        await reopened.reload()
+        XCTAssertEqual(reopened.state?.sequence, 1)
+        XCTAssertFalse(reopened.allowChecks)
+        XCTAssertFalse(reopened.automaticChecks)
+    }
+}

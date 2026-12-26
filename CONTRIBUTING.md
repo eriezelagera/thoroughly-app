@@ -1,0 +1,85 @@
+# Contributing to Thoroughly
+
+Thoroughly helps people understand what they’re about to move to the Trash. A useful contribution makes a result easier to verify or prevents a file from being moved by mistake.
+
+Follow the [code of conduct](CODE_OF_CONDUCT.md). Report possible data loss, permission bypasses and privacy issues [privately](SECURITY.md).
+
+## Contribution terms
+
+You keep your copyright. By intentionally submitting code, documentation, tests or plugin rules for inclusion, you confirm you have permission to contribute them under the [Apache License 2.0](LICENSE), including any necessary employer authorization. The project accepts contributions under those terms without a separate contributor agreement. Flag exceptions before submitting.
+
+Document third-party sources and permissions in [third-party notices](THIRD_PARTY_NOTICES.md). Discuss artwork separately under the [branding policy](BRANDING.md). Never submit private app data or personal plugin exports.
+
+## Local setup
+
+Start with [Build from source](README.md#build-from-source). The shared Xcode schemes and local Swift package work without a signing team, personal configuration, AI tools or a GitHub login. Use the [isolated fixture](Tests/Fixtures/README.md) for development scans. A separate checkout alone still has access to your real account.
+
+The [agent instructions](AGENTS.md), reviewer role and Serena settings support optional maintainer workflows. The [tool guide](docs/agent/tool-routing.md) describes those integrations. You can contribute with Xcode and Swift alone.
+
+Keep signing overrides in `Config/Local.xcconfig`, Serena overrides in `.serena/project.local.yml` and private test evidence in `.agents/local/`. These paths are ignored. Never copy credentials into shared configuration or put local exports inside the app’s synchronized source folders.
+
+## Report a bug or suggest an app
+
+[Open an issue](https://github.com/eriezelagera/thoroughly-app/issues) with the following details.
+
+- Your macOS version and the affected app’s version.
+- The steps you took, what you expected and what happened.
+- For a scan result, the folder’s purpose and any lock or skip message.
+
+Replace private paths, account names and project details with examples. Check screenshots for personal information before posting. If you suspect a folder contains important data, leave it unchecked. You can report the issue without moving anything.
+
+## Propose a cleanup rule
+
+Explain what creates the files, how the app recreates them and what must stay untouched. Describe what the user might notice after cleanup, such as a slower build or a repeated download.
+
+Keep the rule narrowly scoped. Age, a missing app or a cache-like name alone cannot establish that a folder is disposable. If ownership or purpose is uncertain, keep the result review-only.
+
+Start with the [personal rule contract](Plugins/README.md) and its generated examples. The [bundled catalog](Packages/ThoroughlyCore/Sources/ThoroughlyCore/Plugins/builtin/catalog.json) is a private host profile. Include a synthetic match and negative fixtures for lookalikes, protected content, missing access, active work and replaced links. Describe expected lock reasons in plain language. Never include commands, executable predicates, absolute paths, traversal or grants.
+
+Use the [community template and offline validator](Plugins/CONTRIBUTING.md) to check a proposal. Share a synthetic example in a rule issue. Keep personal exports private. A schema change needs versioned examples, malformed inputs, compatibility tests and reviewer approval. A proposal cannot enable cleanup. Community downloads remain disabled.
+
+## Work on the app
+
+Keep changes focused and use native Apple APIs.
+
+| Area | Start here |
+| --- | --- |
+| SwiftUI window and review flow | [Entry point](Thoroughly/App/ThoroughlyApp.swift) and [features](Thoroughly/Features) |
+| Supported paths and app filters | [Catalog.swift](Packages/ThoroughlyCore/Sources/ThoroughlyCore/Catalog.swift) |
+| App inventory and version matching | [Leftovers.swift](Packages/ThoroughlyCore/Sources/ThoroughlyCore/Leftovers.swift) |
+| Scanning and eligibility | [Review.swift](Packages/ThoroughlyCore/Sources/ThoroughlyCore/Review.swift) |
+| Activity, path integrity, dispatch and receipts | [Safety](Packages/ThoroughlyCore/Sources/ThoroughlyCore/Safety) and [move contract](docs/agent/moves.md) |
+| Regression tests | [ThoroughlyCoreTests](Packages/ThoroughlyCore/Tests/ThoroughlyCoreTests) |
+| Product and workflow tests | [Integration](ThoroughlyTests), [UI](ThoroughlyUITests) and [fixtures](Tests/Fixtures) |
+| Build and distribution | [Config](Config), [channels](docs/channels.md) and [resources](Thoroughly/Resources) |
+
+## Run the tests
+
+Use disposable fixtures for new rules. Cover a valid match and a similar folder that must stay protected. For changes to the move logic, also test a folder that changes after the scan.
+
+```sh
+env -u THOROUGHLY_TRASH_TEST -u THOROUGHLY_ACTIVITY_TEST -u THOROUGHLY_SYNTHETIC_AFM \
+  swift test --package-path Packages/ThoroughlyCore -c release
+```
+
+Use the [validation guide](docs/agent/validation.md) for Xcode tests and the [isolated fixture](Tests/Fixtures/README.md) for UI testing. Leave `THOROUGHLY_TRASH_TEST`, `THOROUGHLY_ACTIVITY_TEST` and `THOROUGHLY_SYNTHETIC_AFM` unset for ordinary runs. Never include unredacted logs, signing overrides or receipts in a pull request.
+
+For a fixed scan workload, run `swift test --package-path Packages/ThoroughlyCore -c release --filter largeTreeCancellationAndFreshScan`. The test cancels a scan at the ninth folder, then scans 8,192 generated files. It reports cancellation latency, scan time, main-actor scheduling gaps and process peak memory. Run it alone for a process-level measurement. These numbers do not measure window rendering or establish a speed improvement.
+
+<details>
+<summary>Optional integration test using the real macOS Trash</summary>
+
+This test creates a uniquely named disposable fixture, moves it to the current user’s Trash, verifies its contents and restores it. Run it separately when testing Trash behavior.
+
+```sh
+env -u THOROUGHLY_ACTIVITY_TEST -u THOROUGHLY_SYNTHETIC_AFM THOROUGHLY_TRASH_TEST=1 \
+  swift test --package-path Packages/ThoroughlyCore -c release --filter trashAndRestoreDisposableFixture
+```
+
+</details>
+
+## Before sharing a patch
+
+Check your Git author and committer identity locally before committing. Choose a public or verified noreply email you are comfortable sharing. Commit metadata travels with Git history.
+
+Review `git status --short`, `git diff --cached` and `git diff --cached --check` locally. Ignore rules cannot protect already tracked files. Check new files and image metadata too. Keep reports to the revision, environment, generated reproduction, outcomes and skipped checks. If a private file or credential entered a commit, stop before pushing and follow the [private reporting guide](SECURITY.md).

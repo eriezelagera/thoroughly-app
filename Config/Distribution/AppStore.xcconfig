@@ -1,0 +1,7 @@
+#include "../App.xcconfig"
+// Local feasibility build. Never adopt the Direct container.
+PRODUCT_BUNDLE_IDENTIFIER = com.prgrnnr.Thoroughly.Feasibility
+ENABLE_APP_SANDBOX = YES
+ENABLE_USER_SELECTED_FILES = readonly
+CODE_SIGN_ENTITLEMENTS = Config/Distribution/AppStore.entitlements
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) APP_STORE

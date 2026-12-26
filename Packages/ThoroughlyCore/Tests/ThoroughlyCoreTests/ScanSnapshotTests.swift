@@ -1,0 +1,189 @@
+import Foundation
+import Testing
+@testable import ThoroughlyCore
+
+@Test func existingCatalogIsAnExactAllowlist() throws {
+    try Sandbox().run { s in
+        let fm = FileManager.default
+        let work = "Library/Developer/MobileBuildMCP/workspaces/Canvas-fixture"
+        let recognized = [work, "Library/Developer/MobileBuildMCP/workspaces/Sketch-123"]
+        for name in recognized + ["Canvas-RepeatReset-DD", "CanvasUnrelated", work + "-RepeatReset", work + "-repeatreset", "Canvas-test-DD", "Other/DerivedData"] {
+            let root = s.root.appendingPathComponent(name)
+            try fm.createDirectory(at: root.appendingPathComponent("Build"), withIntermediateDirectories: true)
+            try Data().write(to: root.appendingPathComponent("info.plist"))
+        }
+        for version in ["8.10.2", "current"] {
+            try fm.createDirectory(at: s.root.appendingPathComponent(".gradle/caches/" + version), withIntermediateDirectories: true)
+        }
+        let rules = Catalog.rules(home: s.root, tmp: s.root)
+        var paths = [".npm/_cacache", ".npm/_npx", "Library/Caches/Homebrew/downloads", "Library/Caches/pip/http-v2",
+                     ".gradle/caches/jars-9", ".gradle/caches/8.10.2/transforms", ".gradle/caches/8.10.2/generated-gradle-jars", ".cache/uv"]
+        paths += ["Cache", "Code Cache"].map { "Library/Caches/Steam/config/htmlcache/Default/" + $0 }
+        paths += ["download-api/downloads", "downloaded_artifacts", "downloaded-code-cache", "cef_cache"].map { "Library/Caches/JetBrains/Air/" + $0 }
+        paths += ["Cache/Cache_Data", "Code Cache/js"].map { "Library/Caches/Codex/Default/" + $0 }
+        let shared = ["SDKExplicitPrecompiledModules", "ModuleCache.noindex", "SDKStatCaches.noindex"]
+        paths += shared.map { "Library/Developer/Xcode/DerivedData/" + $0 }
+        for name in recognized {
+            paths += (shared + ["Index.noindex", "CompilationCache.noindex"]).map { name + "/" + $0 }
+        }
+        #expect(rules.map(\.id).sorted() == paths.map { s.root.path + "/" + $0 }.sorted())
+        #expect(rules.filter { $0.buildRoot == nil && $0.reviewOnly }.map(\.title) == ["uv packages"])
+        #expect(rules.filter { $0.buildRoot != nil }.allSatisfy { $0.reviewOnly })
+    }
+}
+
+@Test(arguments: ["screenshot.png", "CoreSimulator", ".env", "settings.plist", "personal.unknown", "data", "settings.cache", "credentials.cache",
+                  "LocalHistory", "Evidence.xcresult", "plugins", "report.log", "backup.zip", "credentials"])
+func protectsEvidenceAndUnrecognizedData(_ name: String) throws {
+    try Sandbox().run { s in
+        let rule = s.rules[0]
+        try Data().write(to: rule.url.appendingPathComponent(name))
+        #expect((try? Review.inspect(rule, activity: inactive).block) != nil)
+    }
+}
+
+@Test func overlappingParentsAliasesAndVersionsHaveOneAllocation() throws {
+    try Sandbox().run { s in
+        let parent = Rule("Parent", "Tests", s.root, "Protected", reviewOnly: true)
+        let child = s.rules[0]
+        let other = Rule("Older", "Leftovers", child.url, "Older version", reviewOnly: true)
+        let baseline = try s.entries().reduce(Int64(0)) { $0 + $1.bytes }
+        let scan = ScanSnapshot.build(rules: [child, child, other, parent], activity: inactive)
+        #expect(scan.findings.count == 2)
+        #expect(scan.findings.contains { $0.matches == [parent, child, other] })
+        #expect(scan.entries.allSatisfy { $0.block != nil })
+        #expect(scan.totals(selecting: [child.id]) == .init(found: baseline, eligible: 0, selected: 0))
+        #expect(scan.entries.reduce(0) { $0 + $1.bytes } == baseline)
+        for view in [ScanSnapshot.Grouping.app, .type, .location] {
+            let rows = scan.grouped(by: view).values.flatMap { $0 }
+            #expect(rows.reduce(0) { $0 + $1.leaf.allocated } == baseline)
+            #expect(rows.allSatisfy { $0.status.reason != nil })
+        }
+        let alias = s.root.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: child.url)
+        let link = Rule("Alias", "Tests", alias, "Unsafe", reviewOnly: true)
+        let result = ScanSnapshot.build(rules: [child, link], activity: inactive)
+        #expect(result.findings.count == 1 && !result.canSelectAll)
+        #expect(result.entries.allSatisfy { $0.block != nil })
+    }
+}
+
+@Test func hardLinksAreProtectedAndCountedOnce() throws {
+    try Sandbox().run { s in
+        let first = s.rules[0].url.appendingPathComponent(fixtureCacheFile)
+        let second = s.rules[1].url.appendingPathComponent(fixtureCacheFile)
+        try FileManager.default.removeItem(at: second)
+        try FileManager.default.linkItem(at: first, to: second)
+        let scan = ScanSnapshot.build(rules: s.rules, activity: inactive)
+        #expect(scan.findings.count == 1 && scan.findings.first?.matches.count == 2)
+        #expect(scan.entries.allSatisfy { $0.block != nil })
+        #expect(scan.totals(selecting: []).found == scan.findings.first?.leaf.allocated)
+    }
+}
+
+@Test func allocatedTotalsSeparateSelectionFromEligibility() throws {
+    try Sandbox().run { s in
+        let scan = ScanSnapshot.build(rules: s.rules + s.rules, activity: inactive)
+        let one = try s.entries()[0].bytes
+        let both = scan.entries.reduce(0) { $0 + $1.bytes }
+        #expect(scan.entries.count == 2 && scan.coverage == .complete)
+        #expect(scan.totals(selecting: [s.rules[0].id]) == .init(found: both, eligible: both, selected: one))
+        let unknown = ScanSnapshot.build(rules: s.rules, activity: nil)
+        #expect(unknown.coverage == .partial([.activity]))
+        #expect(unknown.entries.allSatisfy { $0.block != nil })
+    }
+}
+
+@Test func workspaceRootBuildAndLogsEachEnforce72Hours() throws {
+    try Sandbox().run { s in
+        let fm = FileManager.default
+        let rule = Rule("ModuleCache.noindex", "Xcode", s.rules[0].url, "Generated", buildRoot: s.root)
+        let paths = [s.root, s.root.appendingPathComponent("Build"), s.root.appendingPathComponent("Logs")]
+        for path in paths.dropFirst() { try fm.createDirectory(at: path, withIntermediateDirectories: false) }
+        let threshold = Date(timeIntervalSince1970: 2_000_000_000)
+        let cutoff = threshold.addingTimeInterval(-72 * 3600)
+        for path in paths + [rule.url, rule.url.appendingPathComponent(fixtureCacheFile)] {
+            try fm.setAttributes([.modificationDate: cutoff], ofItemAtPath: path.path)
+        }
+        #expect(try Review.inspect(rule, activity: inactive, now: threshold).block == nil)
+        for path in paths {
+            try fm.setAttributes([.modificationDate: cutoff.addingTimeInterval(1)], ofItemAtPath: path.path)
+            #expect(try Review.inspect(rule, activity: inactive, now: threshold).block != nil)
+            try fm.setAttributes([.modificationDate: cutoff], ofItemAtPath: path.path)
+        }
+    }
+}
+
+@Test(arguments: ["Evidence", "Test Results", "Build Logs", "Logs.old", "Unsorted",
+                  "Credential Store", "Local History.old", "Screenshots", "user settings"])
+func protectedAncestorVetoesGeneratedLeaf(_ path: String) throws {
+    try Sandbox().run { s in
+        let rule = s.rules[0]
+        let file = rule.url.appendingPathComponent(path).appendingPathComponent(fixtureCacheFile)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: file)
+        let snapshot = ScanSnapshot.build(rules: [rule], activity: inactive)
+        #expect(snapshot.entries.first?.block != nil)
+        let receipt = try TrashCoordinator(journal: s.journal, rules: { _ in [rule] }, activity: { inactive }) { _ in
+            Issue.record("Protected subtree dispatched"); return nil
+        }.run(snapshot.entries)
+        #expect(receipt.items.first?.state == .skipped)
+    }
+}
+
+@Test(arguments: ["api_key.cache", "id_rsa.cache", "notes.cache", "index.cache"])
+func extensionAloneNeverAuthorizes(_ filename: String) throws {
+    try Sandbox().run { s in
+        let rule = s.rules[0]
+        let dir = rule.url.appendingPathComponent("cache")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
+        try Data().write(to: dir.appendingPathComponent(filename))
+        let row = try Review.inspect(rule, activity: inactive)
+        #expect(row.block != nil)
+        let receipt = try TrashCoordinator(journal: s.journal, rules: { _ in [rule] }, activity: { inactive }) { _ in
+            Issue.record("Unrecognized payload dispatched"); return nil
+        }.run([row])
+        #expect(receipt.items.first?.state == .skipped)
+    }
+}
+
+@Test func excludedLocationsKeepSafetyBoundariesAndRespectPathComponents() throws {
+    try Sandbox().run { s in
+        let fm = FileManager.default
+        let root = s.root.appendingPathComponent(".npm")
+        let child = root.appendingPathComponent("generated")
+        let lookalike = s.root.appendingPathComponent(".npm-other")
+        for url in [child, lookalike] {
+            try fm.createDirectory(at: url, withIntermediateDirectories: true)
+            try Data("fixture".utf8).write(to: url.appendingPathComponent(fixtureCacheFile))
+        }
+        let alias = s.root.appendingPathComponent("alias")
+        try fm.createSymbolicLink(at: alias, withDestinationURL: child)
+        let rows = [root, child, alias, lookalike].map { Rule("Sample", "Tests", $0, "Generated") }
+        for leftovers in [false, true] {
+            let request = ScanRequest(leftovers: leftovers, excludedLocations: [.npm])
+            let scan = ScanSnapshot.build(rules: rows, activity: inactive, request: request, home: s.root)
+            #expect(scan.entries.map(\.id) == [lookalike.path])
+            #expect(scan.entries.first?.selectable == true)
+            #expect(scan.findings.count == 1)
+            let ancestor = Rule("Parent", "Tests", s.root, "Keep", reviewOnly: true)
+            let locked = ScanSnapshot.build(rules: rows + [ancestor], activity: inactive, request: request, home: s.root)
+            #expect(locked.entries.map(\.id) == [lookalike.path])
+            #expect(locked.entries.first?.selectable == false)
+        }
+    }
+}
+
+@Test func exclusionDoesNotDisappearThroughAnInspectionGrant() throws {
+    try Sandbox().run { s in
+        let rule = s.rules[0]
+        let scope = InspectionTarget.Scope(rule: rule, boundaries: .init([rule]), dropped: nil, leftovers: false)
+        let grant = try #require(InspectionTarget(rule.url, scope: scope))
+        let request = ScanRequest(inspection: grant, excludedLocations: [.gradle])
+        let result = Review.inventory(request, activity: inactive) { _ in
+            Issue.record("Unexpected full scan")
+            return .init(visible: [], constraints: [])
+        }
+        #expect(result.entries.isEmpty && result.warning != nil)
+    }
+}

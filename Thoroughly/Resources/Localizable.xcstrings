@@ -1,0 +1,1887 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Stores package data for reuse by npm.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stores package data for reuse by npm."
+          }
+        }
+      }
+    },
+    "Future installs may download packages again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Future installs may download packages again."
+          }
+        }
+      }
+    },
+    "Stores copies of tools used by npx.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stores copies of tools used by npx."
+          }
+        }
+      }
+    },
+    "The tool may need to download again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The tool may need to download again."
+          }
+        }
+      }
+    },
+    "Stores downloaded Homebrew installers.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stores downloaded Homebrew installers."
+          }
+        }
+      }
+    },
+    "Future installs may need another download.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Future installs may need another download."
+          }
+        }
+      }
+    },
+    "Stores downloaded Python package responses.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stores downloaded Python package responses."
+          }
+        }
+      }
+    },
+    "Stores generated Java archives for Gradle builds.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stores generated Java archives for Gradle builds."
+          }
+        }
+      }
+    },
+    "The next build may take longer.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The next build may take longer."
+          }
+        }
+      }
+    },
+    "Stores resources used by the Steam web interface.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stores resources used by the Steam web interface."
+          }
+        }
+      }
+    },
+    "The interface may load more slowly while resources are fetched.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The interface may load more slowly while resources are fetched."
+          }
+        }
+      }
+    },
+    "Stores resources downloaded by JetBrains Air.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stores resources downloaded by JetBrains Air."
+          }
+        }
+      }
+    },
+    "Air may fetch these resources again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Air may fetch these resources again."
+          }
+        }
+      }
+    },
+    "Stores JetBrains Air web resources.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stores JetBrains Air web resources."
+          }
+        }
+      }
+    },
+    "Loading may take longer while resources are rebuilt.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading may take longer while resources are rebuilt."
+          }
+        }
+      }
+    },
+    "Stores resources used by the Codex interface.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stores resources used by the Codex interface."
+          }
+        }
+      }
+    },
+    "The next launch may take longer.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The next launch may take longer."
+          }
+        }
+      }
+    },
+    "Stores packages and potentially linked environments for uv.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stores packages and potentially linked environments for uv."
+          }
+        }
+      }
+    },
+    "Changing these files may disrupt active tools.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changing these files may disrupt active tools."
+          }
+        }
+      }
+    },
+    "Stores shared compiler data for Xcode builds.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stores shared compiler data for Xcode builds."
+          }
+        }
+      }
+    },
+    "Xcode may take longer to build while it recreates these files.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode may take longer to build while it recreates these files."
+          }
+        }
+      }
+    },
+    "Built-in catalog unavailable. Reinstall the app.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Built-in catalog unavailable. Reinstall the app."
+          }
+        }
+      }
+    },
+    "Finding": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finding"
+          }
+        }
+      }
+    },
+    "%@ · Web cache": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Web cache"
+          }
+        }
+      }
+    },
+    "Built-in catalog · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Built-in catalog · %@"
+          }
+        }
+      }
+    },
+    "Whole folder · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whole folder · %@"
+          }
+        }
+      }
+    },
+    "Stores generated build data.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stores generated build data."
+          }
+        }
+      }
+    },
+    "Built-in adapters · 1.0.0": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Built-in adapters · 1.0.0"
+          }
+        }
+      }
+    },
+    "The purpose of these files is unknown.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The purpose of these files is unknown."
+          }
+        }
+      }
+    },
+    "Removing them may affect the app.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removing them may affect the app."
+          }
+        }
+      }
+    },
+    "Purpose unverified.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Purpose unverified."
+          }
+        }
+      }
+    },
+    "%@   ·   %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@   ·   %2$@"
+          }
+        }
+      }
+    },
+    "%@ · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "%@ estimated. Only the paths below will be moved. Changed or busy folders will be skipped.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "%@ estimated. Only the paths below will be moved. Changed or busy folders will be skipped.",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "%@ files  ·  %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ files  ·  %2$@"
+          }
+        }
+      }
+    },
+    "%lld available to move  ·  Expand a row to see why it was flagged.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "%lld available to move  ·  Expand a row to see why it was flagged.",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "%lld selected  ·  %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld selected  ·  %2$@"
+          }
+        }
+      }
+    },
+    "%lld shown  ·  %@ free": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld shown  ·  %2$@ free"
+          }
+        }
+      }
+    },
+    "App Leftovers": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "App Leftovers",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Build cache updated within 72 hours.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Build cache updated within 72 hours.",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Bundled examples": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Bundled examples",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Cancel",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Catalog unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Catalog unavailable",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Changed in the last 30 days. Kept for now.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Changed in the last 30 days. Kept for now.",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Check Trash in Finder. Use Put Back only if the original is missing. If it was recreated, compare both copies first.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Check Trash in Finder. Use Put Back only if the original is missing. If it was recreated, compare both copies first.",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Cleanup paused": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Cleanup paused",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Cleanup receipt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Cleanup receipt",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Clear": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Clear",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Close": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Close",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Contains links, protected files or unreadable data.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Contains links, protected files or unreadable data.",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Contents or eligibility changed. Scan again before continuing.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Contents or eligibility changed. Scan again before continuing.",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Could not read or update the private receipt. Check available space and close other copies of Thoroughly. No moves will be retried.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Could not read or update the private receipt. Check available space and close other copies of Thoroughly. No moves will be retried.",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Could not verify active processes. Cleanup disabled.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Could not verify active processes. Cleanup disabled.",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Could not verify the cleanup receipt. Close other copies of Thoroughly and try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Could not verify the cleanup receipt. Close other copies of Thoroughly and try again.",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Dismiss receipt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Dismiss receipt",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Dismiss receipt…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Dismiss receipt…",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Dismiss this receipt before the next cleanup. Nothing will be retried.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Dismiss this receipt before the next cleanup. Nothing will be retried.",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Drop an app or folder here": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Drop an app or folder here",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Drop view": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Drop view",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Estimates · %@ found · %@ eligible": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimates · %1$@ found · %2$@ eligible"
+          }
+        }
+      }
+    },
+    "File match. Clear search to select the whole folder.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File match. Clear search to select the whole folder."
+          }
+        }
+      }
+    },
+    "Find possible traces of removed apps and older versions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Find possible traces of removed apps and older versions",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Find related caches without removing the app.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Find related caches without removing the app.",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Keep receipt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Keep receipt",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Last cleanup receipt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Last cleanup receipt",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Last receipt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Last receipt",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Move selection to Trash?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Move selection to Trash?",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Move to Trash": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Move to Trash",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Move unconfirmed. Check the original folder and Trash.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Move unconfirmed. Check the original folder and Trash.",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Moved to Trash": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Moved to Trash",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "No matching caches": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "No matching caches",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "No matching leftovers": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "No matching leftovers",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Not started": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Not started",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Only known, nonempty cache locations are listed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Only known, nonempty cache locations are listed.",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Only supported Library locations are checked.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Only supported Library locations are checked.",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Open files detected. Close the app and scan again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Open files detected. Close the app and scan again.",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Partial scan": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Partial scan",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Receipt updates are paused. Quit Thoroughly. In Finder, open ~/.thoroughly and set receipt-v1.writing aside without deleting it. Leave receipt-v1 in place, then reopen Thoroughly.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Receipt updates are paused. Quit Thoroughly. In Finder, open ~/.thoroughly and set receipt-v1.writing aside without deleting it. Leave receipt-v1 in place, then reopen Thoroughly.",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Rechecking selection…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Rechecking selection…",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Release to find caches": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Release to find caches",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Remove this local receipt?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Remove this local receipt?",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Rescan": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Rescan",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Restore from Finder’s Trash if needed. Actual space freed may vary.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Restore from Finder’s Trash if needed. Actual space freed may vary.",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Review last receipt…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Review last receipt…",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Review only": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Review only",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Review…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Review…",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Running process detected. Quit the app and scan again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Running process detected. Quit the app and scan again.",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Sandbox preview": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Sandbox preview",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Saving stopped. Keep these details before closing. Some results may be missing after restart.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Saving stopped. Keep these details before closing. Some results may be missing after restart.",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Scan again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Scan again",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Scan All Caches": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Scan All Caches",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Scan and Filter": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan and Filter"
+          }
+        }
+      }
+    },
+    "Scan and list caches": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Scan and list caches",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Scan cancelled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Scan cancelled",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Scan incomplete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Scan incomplete",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Scan unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Scan unavailable",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Scanning and cleanup are locked. This build cannot verify activity or check for an outstanding Direct receipt.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Scanning and cleanup are locked. This build cannot verify activity or check for an outstanding Direct receipt.",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Search": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Search",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Select %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Select %@",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Show": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Show",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Show all caches": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Show all caches",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Show in Finder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Show in Finder",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Size unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Size unavailable",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Skipped — %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Skipped — %@",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Stop remaining moves": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Stop remaining moves",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Stopped before moving this folder.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Stopped before moving this folder.",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "This removes the recovery details only. Files in Trash and original folders stay where they are.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "This removes the recovery details only. Files in Trash and original folders stay where they are.",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Thoroughly": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Thoroughly",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Thoroughly checks installed apps, caches and leftover locations across your Library for conflicts. Only matches appear here. These checks run again before each move.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thoroughly checks installed apps, caches and leftover locations across your Library for conflicts. Only matches appear here. These checks run again before each move."
+          }
+        }
+      }
+    },
+    "Trash location  %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Trash location  %@",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Try again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Try again",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Use your original Direct app to review or dismiss any pending receipt. Nothing will be retried.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Use your original Direct app to review or dismiss any pending receipt. Nothing will be retried.",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "View": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "View",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "%@ shown": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ shown"
+          }
+        }
+      }
+    },
+    "%lld apps": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld apps"
+          }
+        }
+      }
+    },
+    "%lld categories": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld categories"
+          }
+        }
+      }
+    },
+    "%lld files": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld files"
+          }
+        }
+      }
+    },
+    "%lld files selected · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld files selected · %2$@"
+          }
+        }
+      }
+    },
+    "%lld selected targets hidden": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld selected targets hidden"
+          }
+        }
+      }
+    },
+    "1 app": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 app"
+          }
+        }
+      }
+    },
+    "1 category": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 category"
+          }
+        }
+      }
+    },
+    "1 file": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 file"
+          }
+        }
+      }
+    },
+    "1 file selected · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 file selected · %@"
+          }
+        }
+      }
+    },
+    "1 selected target hidden": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 selected target hidden"
+          }
+        }
+      }
+    },
+    "Access needed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Access needed"
+          }
+        }
+      }
+    },
+    "Access needed. The folder changed or is no longer readable. Scan again to continue.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Access needed. The folder changed or is no longer readable. Scan again to continue."
+          }
+        }
+      }
+    },
+    "Access skipped. Other results are still available.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Access skipped. Other results are still available."
+          }
+        }
+      }
+    },
+    "All": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All"
+          }
+        }
+      }
+    },
+    "Allocated on disk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allocated on disk"
+          }
+        }
+      }
+    },
+    "Available": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Available"
+          }
+        }
+      }
+    },
+    "Built-in catalog": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Built-in catalog"
+          }
+        }
+      }
+    },
+    "By App": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By App"
+          }
+        }
+      }
+    },
+    "By Location": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By Location"
+          }
+        }
+      }
+    },
+    "By Type": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "By Type"
+          }
+        }
+      }
+    },
+    "Cached resources": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cached resources"
+          }
+        }
+      }
+    },
+    "Cancel scan": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel scan"
+          }
+        }
+      }
+    },
+    "Changed or busy items will be skipped. Moving items to Trash on the same volume may not free space.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changed or busy items will be skipped. Moving items to Trash on the same volume may not free space."
+          }
+        }
+      }
+    },
+    "Checking apps and versions…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking apps and versions…"
+          }
+        }
+      }
+    },
+    "Choose %@ to inspect its cache for this session. Nothing will be selected.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose %@ to inspect its cache for this session. Nothing will be selected."
+          }
+        }
+      }
+    },
+    "Choose only the folder shown in Details.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose only the folder shown in Details."
+          }
+        }
+      }
+    },
+    "Clear search": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear search"
+          }
+        }
+      }
+    },
+    "Compiler cache": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compiler cache"
+          }
+        }
+      }
+    },
+    "Deselect whole folder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deselect whole folder"
+          }
+        }
+      }
+    },
+    "Details": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details"
+          }
+        }
+      }
+    },
+    "Details for %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details for %@"
+          }
+        }
+      }
+    },
+    "Dismiss the receipt before cleanup.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss the receipt before cleanup."
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        }
+      }
+    },
+    "Drop an app here to see what it left behind. You choose what goes.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drop an app here to see what it left behind. You choose what goes."
+          }
+        }
+      }
+    },
+    "Filter and group": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter and group"
+          }
+        }
+      }
+    },
+    "Grant Access": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grant Access"
+          }
+        }
+      }
+    },
+    "Grant Access…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grant Access…"
+          }
+        }
+      }
+    },
+    "Grant access to inspect this folder for this session. It won’t be selected.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grant access to inspect this folder for this session. It won’t be selected."
+          }
+        }
+      }
+    },
+    "Group": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Group"
+          }
+        }
+      }
+    },
+    "In use": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In use"
+          }
+        }
+      }
+    },
+    "Include %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include %@"
+          }
+        }
+      }
+    },
+    "Last modified": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last modified"
+          }
+        }
+      }
+    },
+    "Matched rule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matched rule"
+          }
+        }
+      }
+    },
+    "No results for this filter": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No results for this filter"
+          }
+        }
+      }
+    },
+    "Nothing selected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing selected"
+          }
+        }
+      }
+    },
+    "Only supported locations are checked.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only supported locations are checked."
+          }
+        }
+      }
+    },
+    "Only the entire folder can be moved. Its files cannot be selected separately.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the entire folder can be moved. Its files cannot be selected separately."
+          }
+        }
+      }
+    },
+    "Package cache": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Package cache"
+          }
+        }
+      }
+    },
+    "Partial estimate": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partial estimate"
+          }
+        }
+      }
+    },
+    "Protected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected"
+          }
+        }
+      }
+    },
+    "Protected & locked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected & locked"
+          }
+        }
+      }
+    },
+    "Removing any child deselects the whole folder.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removing any child deselects the whole folder."
+          }
+        }
+      }
+    },
+    "Return to drop view and clear selection": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return to drop view and clear selection"
+          }
+        }
+      }
+    },
+    "Review Selection": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review Selection"
+          }
+        }
+      }
+    },
+    "Scanning caches…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanning caches…"
+          }
+        }
+      }
+    },
+    "Select eligible items shown in this group": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select eligible items shown in this group"
+          }
+        }
+      }
+    },
+    "Select visible items in %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select visible items in %@"
+          }
+        }
+      }
+    },
+    "Selected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected"
+          }
+        }
+      }
+    },
+    "Show more files": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show more files"
+          }
+        }
+      }
+    },
+    "Skip": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip"
+          }
+        }
+      }
+    },
+    "Source": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source"
+          }
+        }
+      }
+    },
+    "The inspected folder was moved to Trash. Its access session has ended.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The inspected folder was moved to Trash. Its access session has ended."
+          }
+        }
+      }
+    },
+    "The folder changed or is still unavailable. No access was added.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The folder changed or is still unavailable. No access was added."
+          }
+        }
+      }
+    },
+    "Unavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unavailable"
+          }
+        }
+      }
+    },
+    "Web cache": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Web cache"
+          }
+        }
+      }
+    },
+    "Whole folder only. Files are shown for inspection.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whole folder only. Files are shown for inspection."
+          }
+        }
+      }
+    },
+    "Whole folder · %lld items": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whole folder · %lld items"
+          }
+        }
+      }
+    },
+    "Your Mac has a junk drawer, too.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your Mac has a junk drawer, too."
+          }
+        }
+      }
+    },
+    "· %@ · %lld hidden by filters": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· %1$@ · %2$lld hidden by filters"
+          }
+        }
+      }
+    },
+    "· %lld available": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· %lld available"
+          }
+        }
+      }
+    },
+    "· %lld locked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· %lld locked"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

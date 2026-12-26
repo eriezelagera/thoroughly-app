@@ -1,0 +1,3 @@
+#include "../App.xcconfig"
+PRODUCT_BUNDLE_IDENTIFIER = com.prgrnnr.Thoroughly
+ENABLE_APP_SANDBOX = NO

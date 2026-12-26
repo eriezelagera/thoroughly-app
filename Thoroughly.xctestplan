@@ -1,0 +1,25 @@
+{
+  "configurations": [
+    {
+      "id": "B68635D4-19E8-445E-90EB-E88F3030CD71",
+      "name": "Default",
+      "options": {}
+    }
+  ],
+  "defaultOptions": {
+    "testTimeoutsEnabled": true,
+    "maximumTestExecutionTimeAllowance": 90,
+    "defaultTestExecutionTimeAllowance": 60
+  },
+  "testTargets": [
+    {
+      "parallelizable": false,
+      "target": {
+        "containerPath": "container:Thoroughly.xcodeproj",
+        "identifier": "000000000000000000000027",
+        "name": "ThoroughlyTests"
+      }
+    }
+  ],
+  "version": 1
+}
