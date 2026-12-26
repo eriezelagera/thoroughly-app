@@ -5,6 +5,10 @@
 <h1 align="center">Thoroughly</h1>
 
 <p align="center">
+  <a href="https://github.com/eriezelagera/thoroughly-app/actions/workflows/ci.yml"><img src="https://github.com/eriezelagera/thoroughly-app/actions/workflows/ci.yml/badge.svg?branch=main" alt="macOS CI on main"></a>
+</p>
+
+<p align="center">
   <strong>Your Mac has a junk drawer, too.</strong>
 </p>
 
