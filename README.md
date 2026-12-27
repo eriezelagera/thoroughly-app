@@ -13,7 +13,11 @@
 </p>
 
 <p align="center">
-  macOS 14+ &nbsp;·&nbsp; Swift 6 &nbsp;·&nbsp; SwiftUI &nbsp;·&nbsp; Apache 2.0
+  <a href="#build-from-source"><img src="https://img.shields.io/badge/macOS-14%2B-333333" alt="macOS 14+"></a>
+  <a href="#build-from-source"><img src="https://img.shields.io/badge/Xcode-16%2B-147EFB" alt="Xcode 16+"></a>
+  <a href="#build-from-source"><img src="https://img.shields.io/badge/Swift-6-E34C26" alt="Swift 6"></a>
+  <img src="https://img.shields.io/badge/SwiftUI-136CB2" alt="SwiftUI">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-257A50" alt="Apache License 2.0"></a>
 </p>
 
 Thoroughly is an open-source macOS app that helps you decide which caches to keep. Discover where an app stores previews, ask what they’re for, and create a plugin to flag old ones on your next scan.
