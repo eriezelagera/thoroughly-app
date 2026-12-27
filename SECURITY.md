@@ -6,4 +6,4 @@ Use **Security → Report a vulnerability** on the repository if available. If p
 
 Include the revision, macOS version, channel, expected protection and the smallest synthetic example. Omit personal names, absolute paths, receipts, credentials, screenshots of real results and raw logs. Never attach personal files. Coordinate disclosure with the maintainer.
 
-Development builds are under evaluation. No signed distribution or supported stable release has been announced.
+For a downloaded app, include the version, build number and whether the [release checksum](docs/channels.md#install-a-direct-release) matched. For a local build, include the public commit and build method. If the checksum fails or macOS blocks the app, stop before opening it. Keep Gatekeeper enabled.

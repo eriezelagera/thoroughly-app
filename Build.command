@@ -6,7 +6,14 @@ cd "${0:A:h}"
 mkdir -p .build dist
 derived="$PWD/.build/Direct"
 xcodebuild -project Thoroughly.xcodeproj -scheme Thoroughly -configuration Release \
+    ENABLE_CODE_COVERAGE=NO CLANG_COVERAGE_MAPPING=NO \
     -destination 'platform=macOS' -derivedDataPath "$derived" build
+binary="$derived/Build/Products/Release/Thoroughly.app/Contents/MacOS/Thoroughly"
+sections="$(/usr/bin/otool -arch all -l "$binary")"
+if [[ "$sections" != *LC_BUILD_VERSION* || "$sections" == *__llvm_prf* || "$sections" == *__llvm_cov* ]]; then
+    echo "Cannot verify a Direct build without profiling instrumentation." >&2
+    exit 1
+fi
 app="$PWD/dist/Thoroughly.app"
 stage="$(mktemp -d "$PWD/dist/.build.XXXXXXXX")"
 ditto "$derived/Build/Products/Release/Thoroughly.app" "$stage/Thoroughly.app"
