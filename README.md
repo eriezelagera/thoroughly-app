@@ -13,7 +13,11 @@
 </p>
 
 <p align="center">
-  macOS 14+ &nbsp;·&nbsp; Swift 6 &nbsp;·&nbsp; SwiftUI &nbsp;·&nbsp; Apache 2.0
+  <a href="#build-from-source"><img src="https://img.shields.io/badge/macOS-14%2B-333333" alt="macOS 14+"></a>
+  <a href="#build-from-source"><img src="https://img.shields.io/badge/Xcode-16%2B-147EFB" alt="Xcode 16+"></a>
+  <a href="#build-from-source"><img src="https://img.shields.io/badge/Swift-6-E34C26" alt="Swift 6"></a>
+  <img src="https://img.shields.io/badge/SwiftUI-136CB2" alt="SwiftUI">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-257A50" alt="Apache License 2.0"></a>
 </p>
 
 Thoroughly is an open-source macOS app that helps you decide which caches to keep. Discover where an app stores previews, ask what they’re for, and create a plugin to flag old ones on your next scan.
@@ -22,7 +26,13 @@ Thoroughly is an open-source macOS app that helps you decide which caches to kee
 
 **You choose what moves.** Every scan starts with nothing selected. Review the exact folders and confirm before Thoroughly moves anything to the Trash.
 
-[Build from source](#build-from-source) · [Try a scan](#try-a-scan) · [Privacy](#what-stays-on-your-mac) · [Contribute](CONTRIBUTING.md)
+[Get Thoroughly](#get-thoroughly) · [Build from source](#build-from-source) · [Try a scan](#try-a-scan) · [Privacy](#what-stays-on-your-mac) · [Contribute](CONTRIBUTING.md)
+
+## Get Thoroughly
+
+Check [GitHub Releases](https://github.com/eriezelagera/thoroughly-app/releases) for official Mac downloads. If there’s no release with an app ZIP yet, [build from source](#build-from-source). GitHub’s automatic source archives contain code, not an installable app.
+
+For a published version, download the universal macOS ZIP and its matching `.zip.sha256` file. Follow the [verification and installation steps](docs/channels.md#install-a-direct-release) before opening the app. Updates are manual.
 
 ## Understand a cache with on-device AI
 
@@ -140,7 +150,7 @@ env -u THOROUGHLY_TRASH_TEST -u THOROUGHLY_ACTIVITY_TEST -u THOROUGHLY_SYNTHETIC
 open dist/Thoroughly.app
 ```
 
-Run `./Build.command` to build and launch in one step. It keeps an existing build in a unique staging folder under `dist`. Use the [isolated fixture](Tests/Fixtures/README.md) for development scans.
+Run `./Build.command` to build and launch in one step. It keeps an existing build in a unique staging folder under `dist`. The script disables code coverage for the Direct Release build and checks the executable before replacing a previous build. Test coverage settings stay separate. Use the [isolated fixture](Tests/Fixtures/README.md) for development scans.
 
 **Updating a local build?** Keep the previous Direct app and a compatible backup of its state. Check any outstanding receipt first. The build script stages a local app without an installer or automatic updater. It does not migrate your settings to a different channel. These builds have no distribution approval.
 

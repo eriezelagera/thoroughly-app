@@ -1,4 +1,4 @@
-# Local builds and recovery
+# Mac builds, releases and recovery
 
 | Capability | Thoroughly (Direct) | Thoroughly-Store (AppStore) |
 | --- | --- | --- |
@@ -9,9 +9,23 @@
 | Recovery | Original private journal in place | No adoption, transfer, migration or replay |
 | Rules | Native catalog and local personal scan rules | Bundled reviewed descriptions only |
 | Updates | No in-app updater | Store-managed if ever released, remote rules disabled |
-| Distribution | Pending Developer ID and notarization | Pending feasibility, policy and review |
+| Distribution | Official downloads use GitHub Releases after Developer ID signing and Apple notarization | Pending feasibility, policy and review |
 
 The shared schemes build one application target. Local overrides in Config/Local.xcconfig are optional and ignored. Never commit a team, certificate or signing secret. Local signing and debugger entitlements do not demonstrate release signing.
+
+## Install a Direct release
+
+1. Choose a version on [GitHub Releases](https://github.com/eriezelagera/thoroughly-app/releases). Read its requirements and known limitations. If there are no app assets, [build locally](../README.md#build-from-source).
+2. Download `Thoroughly-X.Y.Z-macOS-universal.zip` and its matching `.zip.sha256` file into the same folder. Keep the original filenames. In Terminal, change to that folder and replace `X.Y.Z` with the version number in this command.
+
+   ```sh
+   shasum -a 256 -c Thoroughly-X.Y.Z-macOS-universal.zip.sha256
+   ```
+
+3. Continue only if the ZIP reports `OK`. If you have a Direct build, resolve any outstanding [cleanup receipt](recovery.md) first. Quit the app, keep the previous build and back up compatible settings.
+4. Double-click the ZIP in Finder and copy `Thoroughly.app` to `~/Applications`. Create that folder in your home directory if needed. Open the app normally. If macOS blocks it, stop and [report the problem privately](../SECURITY.md). Leave Gatekeeper enabled.
+
+The checksum checks the downloaded bytes. macOS checks the developer signature and notarization. Neither step requires administrator access or Full Disk Access.
 
 ## Why the preview stays locked
 
@@ -22,6 +36,21 @@ The [generated probe](../Tests/Fixtures/README.md) compares both configurations.
 Keep the Direct installation and its private journal. Reopen Direct for any unfinished receipt. Compare the original location and Trash manually before dismissal. Never replay. Follow the [recovery guide](recovery.md) for rollback. An older binary may ignore newer protection rules or be unable to read the registry. Keep moves blocked if the receipt or rules cannot be verified.
 
 ## Release gates
+
+### Build and verify
+
+Use a clean checkout of the reviewed public commit. For Direct Release builds, pass `ENABLE_CODE_COVERAGE=NO CLANG_COVERAGE_MAPPING=NO` to `xcodebuild` so the settings also apply to package dependencies. An instrumented executable can overwrite `default.profraw` in its working directory. `Build.command` rejects LLVM profiling or coverage sections before staging the app.
+
+Check both Apple silicon and Intel slices before signing a universal build. Test launch and normal quit in an empty writable directory and again with a generated `default.profraw` file. Verify that the first directory stays empty and the second file remains unchanged. Use disposable data only.
+
+### Package and distribute
+
+1. Match the version and build number to the reviewed commit and successful CI run. Keep signing credentials out of pull request workflows. Include the license, notices and artwork terms in the app.
+2. Sign with Developer ID Application and Hardened Runtime. Verify the signature and entitlements, submit to Apple for notarization, inspect the result, then staple and validate the ticket on the app.
+3. Package the stapled app in the universal ZIP and generate its SHA-256 file. Test the extracted app with Gatekeeper, a standard account, offline launch, upgrades and [recovery](recovery.md). A local ad hoc build cannot establish these results.
+4. After release approval, tag the exact public commit as `vX.Y.Z` and attach the verified ZIP and checksum to the matching GitHub Release. Verify the published tag and downloads independently. Use a new version for corrections.
+
+### Privacy and rights
 
 Review [Apple’s required reason categories](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitypereasons) against actual uses in each build. The manifest covers timestamps for display, private storage and selected files, disk space display and app-only UserDefaults access for Direct’s on-device AI consent preference. Audit Direct catalog paths outside the container separately before any store submission. Revalidate [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/) sections 2.4.5, 2.5.2 and 4.7 as applicable. Never infer approval from a local build.
 
