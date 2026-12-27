@@ -3,6 +3,38 @@ import Testing
 @testable import ThoroughlyCore
 
 struct CatalogParityTests {
+    @Test func flatPackageCatalogRequiresAnUnhostedTestAndNoContentsDirectory() throws {
+        let fm = FileManager.default
+        try Sandbox().run { s in
+            let bundle = s.root.appendingPathComponent("ThoroughlyCore_ThoroughlyCore.bundle")
+            let folder = bundle.appendingPathComponent("builtin")
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            let file = folder.appendingPathComponent("catalog.json")
+            let bytes = try #require(BuiltinCatalog.resource())
+            try bytes.write(to: file)
+            #expect(BuiltinCatalog.testResource(products: s.root.path) == bytes)
+            #expect(BuiltinCatalog.testResource(products: s.root.path, unhosted: false) == nil)
+
+            let contents = bundle.appendingPathComponent("Contents")
+            try fm.createDirectory(at: contents, withIntermediateDirectories: false)
+            #expect(BuiltinCatalog.testResource(products: s.root.path) == nil)
+            try fm.removeItem(at: contents)
+            try fm.createSymbolicLink(at: contents, withDestinationURL: s.root.appendingPathComponent("absent"))
+            #expect(BuiltinCatalog.testResource(products: s.root.path) == nil)
+            try fm.removeItem(at: contents)
+
+            try (bytes + Data([32])).write(to: file)
+            #expect(throws: PluginIssue.self) {
+                try BuiltinCatalog.reviewed(BuiltinCatalog.testResource(products: s.root.path))
+            }
+            let other = s.root.appendingPathComponent("other.json")
+            try bytes.write(to: other)
+            try fm.removeItem(at: file)
+            try fm.createSymbolicLink(at: file, withDestinationURL: other)
+            #expect(BuiltinCatalog.testResource(products: s.root.path) == nil)
+        }
+    }
+
     @Test func temporaryProductsAllowOnlyTheSystemAlias() throws {
         let fm = FileManager.default
         let name = "Thoroughly-Catalog-" + UUID().uuidString
