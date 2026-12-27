@@ -1,0 +1,43 @@
+name: macOS CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: Core tests and Direct build
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    steps:
+      - name: Check out the revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check revision and show toolchain
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git rev-parse --show-object-format
+          xcodebuild -version
+          swift --version
+
+      - name: Run Core tests with live probes disabled
+        run: |
+          env -u THOROUGHLY_TRASH_TEST -u THOROUGHLY_ACTIVITY_TEST -u THOROUGHLY_SYNTHETIC_AFM \
+            swift test --package-path Packages/ThoroughlyCore -c release
+
+      - name: Build and verify the Direct app
+        run: |
+          ./Build.command --build-only
+          plutil -lint dist/Thoroughly.app/Contents/Info.plist
+          plutil -lint dist/Thoroughly.app/Contents/Resources/PrivacyInfo.xcprivacy

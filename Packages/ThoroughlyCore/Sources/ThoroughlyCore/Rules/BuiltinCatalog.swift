@@ -21,18 +21,36 @@ struct BuiltinCatalog: Decodable {
             guard let directory = main.resourceURL else { return nil }
             return readResource(directory: directory.path)
         }
-        return testResource(products: Bundle(for: Anchor.self).bundleURL.deletingLastPathComponent().path)
+        let anchor = Bundle(for: Anchor.self).bundleURL
+        return testResource(products: anchor.deletingLastPathComponent().path,
+                            unhosted: anchor.pathExtension == "xctest")
     }
 
-    static func testResource(products: String) -> Data? {
+    static func testResource(products: String, unhosted: Bool = true) -> Data? {
         // Foundation can shorten /private/tmp to /tmp. Expand only this system
         // alias, leaving every product and resource component subject to no-follow.
         let directory = products == "/tmp" || products.hasPrefix("/tmp/") ? "/private" + products : products
+        // Native SwiftPM copies resources directly into the bundle. Select that layout
+        // only for unhosted tests, never as recovery for a damaged structured resource.
+        if unhosted {
+            let bundle = directory + "/ThoroughlyCore_ThoroughlyCore.bundle"
+            let fd = open(bundle, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW_ANY)
+            guard fd >= 0 else { return nil }
+            defer { close(fd) }
+            var info = stat()
+            if fstatat(fd, "Contents", &info, AT_SYMLINK_NOFOLLOW) != 0 {
+                guard errno == ENOENT else { return nil }
+                return readCatalog(at: bundle + "/builtin/catalog.json")
+            }
+        }
         return readResource(directory: directory)
     }
 
     private static func readResource(directory: String) -> Data? {
-        let path = directory + "/ThoroughlyCore_ThoroughlyCore.bundle/Contents/Resources/builtin/catalog.json"
+        readCatalog(at: directory + "/ThoroughlyCore_ThoroughlyCore.bundle/Contents/Resources/builtin/catalog.json")
+    }
+
+    private static func readCatalog(at path: String) -> Data? {
         let fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW_ANY | O_NONBLOCK)
         guard fd >= 0 else { return nil }
         defer { close(fd) }
