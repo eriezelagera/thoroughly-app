@@ -80,6 +80,23 @@ env -u THOROUGHLY_ACTIVITY_TEST -u THOROUGHLY_SYNTHETIC_AFM THOROUGHLY_TRASH_TES
 
 ## Before sharing a patch
 
-Check your Git author and committer identity locally before committing. Choose a public or verified noreply email you are comfortable sharing. Commit metadata travels with Git history.
+Use your GitHub noreply address to keep your personal email out of commit history. Copy the exact address from [GitHub email settings](https://github.com/settings/emails). In your clone, replace the placeholder below and check both identities before committing.
 
-Review `git status --short`, `git diff --cached` and `git diff --cached --check` locally. Ignore rules cannot protect already tracked files. Check new files and image metadata too. Keep reports to the revision, environment, generated reproduction, outcomes and skipped checks. If a private file or credential entered a commit, stop before pushing and follow the [private reporting guide](SECURITY.md).
+```sh
+git config --local user.email "YOUR_GITHUB_NOREPLY_ADDRESS"
+git var GIT_AUTHOR_IDENT
+git var GIT_COMMITTER_IDENT
+```
+
+Changing the setting only affects future commits. Before pushing, inspect every commit on your branch with `git log --format=fuller origin/main..HEAD` if `origin/main` is your up-to-date base. Check author and committer addresses, messages and trailers. Keep the output private.
+
+Review `git status --short`, `git diff --cached` and `git diff --cached --check` locally. Ignore rules cannot protect already tracked files. Check new files and image metadata too. If a private file or credential entered a commit, stop before pushing and follow the [private reporting guide](SECURITY.md).
+
+## Open a pull request
+
+Open a pull request against `main` from a topic branch. Describe the change, how you tested it and any checks you skipped. Use generated examples and redact personal information.
+
+- **Waiting for approval?** A maintainer must approve workflow runs for all outside contributors submitting from forks. You can wait for review without pushing another commit.
+- **Ready to merge?** Keep your branch up to date with `main`, resolve review conversations and wait for **Core tests and Direct build** to pass on the current revision.
+
+Maintainers squash each pull request into one commit on `main`. Review the proposed commit title and message for private details before merging. Squashing cannot remove information already shared in a branch or pull request.
