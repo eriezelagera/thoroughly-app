@@ -140,9 +140,11 @@ struct ReviewWindow: View {
                         .labelStyle(.titleAndIcon)
                         .help("Return Home and clear the selection")
                 }
+                #if compiler(>=6.2)
                 if #available(macOS 26, *) {
                     ToolbarSpacer(.flexible)
                 }
+                #endif
             }
             ToolbarItemGroup {
                 #if !LEGACY_REVIEW
@@ -159,9 +161,11 @@ struct ReviewWindow: View {
                 }
             }
             if model.selection != nil {
+                #if compiler(>=6.2)
                 if #available(macOS 26, *) {
                     ToolbarSpacer(.fixed)
                 }
+                #endif
                 ToolbarItem {
                     ReviewSearchField(model: model, target: search).frame(width: 160)
                 }
