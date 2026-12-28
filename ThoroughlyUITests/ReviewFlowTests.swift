@@ -123,7 +123,7 @@ final class ReviewFlowTests: FixtureTestCase {
         XCTAssertGreaterThan(window.frame.height, home.height)
         capture("Expanded results")
         XCTAssertFalse(app.buttons["Review…"].isEnabled)
-        app.buttons["Drop view"].click()
+        app.buttons["Home"].click()
         XCTAssertTrue(window.buttons["App Leftovers"].waitForExistence(timeout: 5))
         XCTAssertEqual(window.frame.width, home.width, accuracy: 2)
         XCTAssertEqual(window.frame.height, home.height, accuracy: 2)

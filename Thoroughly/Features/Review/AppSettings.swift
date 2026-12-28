@@ -145,7 +145,7 @@ struct AboutThoroughly: View {
                 Text(verbatim: Self.version(bundle)).monospacedDigit().textSelection(.enabled)
                     .foregroundStyle(.secondary).accessibilityIdentifier("about.version")
             }
-            Text("Your Mac has a junk drawer, too.")
+            Text("Even Macs collect crumbs.")
                 .font(.headline)
             Link(destination: Self.repository) {
                 Label("View on GitHub", systemImage: "arrow.up.right.square")

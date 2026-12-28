@@ -1432,12 +1432,12 @@
         }
       }
     },
-    "Clear search": {
+    "Home": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear search"
+            "value": "Home"
           }
         }
       }
@@ -1502,22 +1502,32 @@
         }
       }
     },
-    "Drop an app here to see what it left behind. You choose what goes.": {
+    "Drop an app here to review its caches.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Drop an app here to see what it left behind. You choose what goes."
+            "value": "Drop an app here to review its caches."
           }
         }
       }
     },
-    "Filter and group": {
+    "Filter": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Filter and group"
+            "value": "Filter"
+          }
+        }
+      }
+    },
+    "All Items": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All Items"
           }
         }
       }
@@ -1672,12 +1682,12 @@
         }
       }
     },
-    "Protected & locked": {
+    "Locked": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Protected & locked"
+            "value": "Locked"
           }
         }
       }
@@ -1692,12 +1702,12 @@
         }
       }
     },
-    "Return to drop view and clear selection": {
+    "Return Home and clear the selection": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Return to drop view and clear selection"
+            "value": "Return Home and clear the selection"
           }
         }
       }
@@ -1718,6 +1728,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Scanning caches…"
+          }
+        }
+      }
+    },
+    "Checked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checked"
+          }
+        }
+      }
+    },
+    "Mixed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mixed"
+          }
+        }
+      }
+    },
+    "Unchecked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unchecked"
           }
         }
       }
@@ -1835,19 +1875,31 @@
     "Whole folder · %lld items": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Whole folder · %lld items"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Whole folder · %lld item"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Whole folder · %lld items"
+                }
+              }
+            }
           }
         }
       }
     },
-    "Your Mac has a junk drawer, too.": {
+    "Even Macs collect crumbs.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your Mac has a junk drawer, too."
+            "value": "Even Macs collect crumbs."
           }
         }
       }

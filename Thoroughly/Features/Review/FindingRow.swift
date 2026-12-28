@@ -2,11 +2,12 @@
 import SwiftUI
 import ThoroughlyCore
 
-/// AppKit supplies a native mixed checkbox with an AX value of 2.
-private struct GroupCheck: NSViewRepresentable {
-    let title: String
+/// Keep native checkbox values (0, 1, 2) and describe them separately from disclosure.
+private struct SelectionCheckbox: NSViewRepresentable {
+    @Environment(\.isEnabled) private var enabled
+    let label: String
     let mark: SelectionMark
-    let enabled: Bool
+    let isGroup: Bool
     let action: () -> Void
 
     final class Handler: NSObject {
@@ -16,15 +17,28 @@ private struct GroupCheck: NSViewRepresentable {
     func makeCoordinator() -> Handler { Handler() }
     func makeNSView(context: Context) -> NSButton {
         let box = NSButton(checkboxWithTitle: "", target: context.coordinator, action: #selector(Handler.press))
-        box.allowsMixedState = true
+        box.allowsMixedState = isGroup
         return box
     }
     func updateNSView(_ box: NSButton, context: Context) {
-        context.coordinator.toggle = action
-        box.setAccessibilityLabel(String(localized: "Select visible items in \(title)"))
-        box.state = mark == .mixed ? .mixed : mark == .on ? .on : .off
+        context.coordinator.toggle = enabled ? action : nil
+        box.setAccessibilityLabel(label)
+        let description: String
+        switch mark {
+        case .mixed:
+            box.state = .mixed
+            description = String(localized: "Mixed")
+        case .on:
+            box.state = .on
+            description = String(localized: "Checked")
+        case .off:
+            box.state = .off
+            description = String(localized: "Unchecked")
+        }
         box.isEnabled = enabled
-        box.toolTip = String(localized: "Select eligible items shown in this group")
+        box.setAccessibilityEnabled(enabled)
+        box.setAccessibilityValueDescription(enabled ? description : String(localized: "Unavailable"))
+        box.toolTip = isGroup && enabled ? String(localized: "Select eligible items shown in this group") : nil
     }
 }
 
@@ -90,7 +104,7 @@ struct FindingRow: View {
                 }
                 Spacer()
                 Text(group.displayBytes).monospacedDigit().fontWeight(.medium)
-            }.padding(.vertical, 13)
+            }.padding(.vertical, 10)
         }.accessibilityIdentifier("group." + group.id)
     }
 
@@ -102,34 +116,40 @@ struct FindingRow: View {
     }
 
     private func checkbox(_ group: ReviewGroup) -> some View {
-        GroupCheck(title: group.id, mark: state.mark(for: group.rows),
-                   enabled: model.mayChoose && state.complete && group.rows.contains(where: state.canChoose)) {
+        SelectionCheckbox(label: String(localized: "Select visible items in \(group.id)"),
+                          mark: state.mark(for: group.rows), isGroup: true) {
             model.toggleGroup(group.rows)
-        }.frame(width: 18, height: 18)
+        }
+        .disabled(!model.mayChoose || !state.complete || !group.rows.contains(where: state.canChoose))
+        .frame(width: 18, height: 18)
     }
 
     private func summary(_ group: ReviewGroup, title: String, symbol: String) -> some View {
         HStack(spacing: 8) {
             checkbox(group)
-            Image(systemName: symbol).foregroundStyle(Color.accentColor)
+            Image(systemName: symbol).frame(width: 18).foregroundStyle(.secondary)
             Text(verbatim: title).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
             affected(group)
             Spacer()
             Text(group.displayBytes).monospacedDigit().foregroundStyle(.secondary)
-        }.padding(.vertical, 7)
+        }.padding(.vertical, 5)
     }
 
     private func unit(_ row: Entry) -> some View {
         HStack(spacing: 8) {
             if row.selectable {
-                Toggle("Select \(row.displayName)", isOn: Binding(get: { state.selected.contains(row.id) },
-                    set: { _ in model.toggle(row) })).labelsHidden().toggleStyle(.checkbox)
-                    .disabled(!model.mayChoose || !state.canChoose(row)).frame(width: 18)
+                SelectionCheckbox(label: String(localized: "Select \(row.displayName)"),
+                                  mark: state.selected.contains(row.id) ? .on : .off, isGroup: false) {
+                    model.toggle(row)
+                }
+                .disabled(!model.mayChoose || !state.canChoose(row))
+                .frame(width: 18, height: 18)
             } else {
                 Image(systemName: "lock.fill").foregroundStyle(.secondary).frame(width: 18)
             }
             Image(systemName: row.independent ? "doc" : "folder.fill")
-                .foregroundStyle(row.selectable ? Color.accentColor : Color.secondary)
+                .frame(width: 18)
+                .foregroundStyle(row.selectable && !row.independent ? Color.accentColor : Color.secondary)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: row.displayName).lineLimit(1).truncationMode(.middle)
                 if let status = row.lockLabel {
@@ -143,8 +163,9 @@ struct FindingRow: View {
             Spacer()
             Button("Details for \(row.displayName)", systemImage: "info.circle") { model.details = row }
                 .labelStyle(.iconOnly).buttonStyle(.borderless).help("Details")
-            Text(row.files > 0 ? reviewSize(row.bytes) : "—").monospacedDigit()
-        }.padding(.vertical, 6).help(row.id)
+            Text(row.files > 0 ? reviewSize(row.bytes) : "—")
+                .monospacedDigit().fixedSize().frame(minWidth: 64, alignment: .trailing)
+        }.padding(.vertical, 4).help(row.id)
     }
 }
 
