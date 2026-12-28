@@ -231,11 +231,22 @@ final class ReviewBindingTests: XCTestCase {
                 $0.accessibilityLabel()?.contains("Safari") == true && $0.allowsMixedState
             })
             XCTAssertEqual(group.state, .mixed)
+            XCTAssertEqual(group.accessibilityValueDescription(), "Mixed")
             XCTAssertTrue(group.isEnabled)
             let protected = try XCTUnwrap(buttons(in: host).first {
                 $0.accessibilityLabel()?.contains("Cookies and Site Data") == true && $0.allowsMixedState
             })
             XCTAssertFalse(protected.isEnabled)
+            XCTAssertFalse(protected.isAccessibilityEnabled())
+            XCTAssertEqual(protected.accessibilityValueDescription(), "Unavailable")
+            for (name, value) in [("header-background.webp", "Checked"),
+                                  ("product-gallery.avif", "Unchecked"),
+                                  ("thumbnail-sprite.png", "Checked")] {
+                let file = try XCTUnwrap(buttons(in: host).first {
+                    $0.accessibilityLabel() == "Select \(name)"
+                })
+                XCTAssertEqual(file.accessibilityValueDescription(), value)
+            }
             XCTAssertEqual(model.selection?.selectedBytes, 104_000_000)
         }
     }

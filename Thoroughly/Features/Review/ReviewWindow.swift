@@ -39,8 +39,8 @@ struct DropFilterChoice: View {
 // The toolbar owns a separate focus chain. Keep a weak reference to this
 // window's field so Find can make it first responder without activating a window.
 @MainActor
-final class ReviewSearchTarget: NSObject, NSTextFieldDelegate {
-    weak var field: NSTextField?
+final class ReviewSearchTarget: NSObject {
+    weak var field: NSSearchField?
     weak var model: ReviewModel?
 
     func focus() {
@@ -49,8 +49,15 @@ final class ReviewSearchTarget: NSObject, NSTextFieldDelegate {
         field.selectText(nil)
     }
 
-    func controlTextDidChange(_ notification: Notification) {
-        guard let sender = notification.object as? NSTextField, sender === field else { return }
+    /// End toolbar editing before AppKit saves the first responder for the sheet.
+    func endEditing() {
+        guard let field, let window = field.window, window.isKeyWindow,
+              let editor = field.currentEditor(), window.firstResponder === editor else { return }
+        window.makeFirstResponder(nil)
+    }
+
+    @objc func searchChanged(_ sender: NSSearchField) {
+        guard sender === field else { return }
         model?.query = sender.stringValue
     }
 }
@@ -59,20 +66,20 @@ private struct ReviewSearchField: NSViewRepresentable {
     let model: ReviewModel
     let target: ReviewSearchTarget
 
-    func makeNSView(context: Context) -> NSTextField {
-        let field = NSTextField()
-        field.isBordered = false
-        field.drawsBackground = false
-        field.usesSingleLineMode = true
+    func makeNSView(context: Context) -> NSSearchField {
+        let field = NSSearchField()
+        field.maximumRecents = 0
+        field.sendsSearchStringImmediately = true
         field.placeholderString = String(localized: "Search")
         field.setAccessibilityLabel(String(localized: "Search"))
-        field.delegate = target
+        field.target = target
+        field.action = #selector(ReviewSearchTarget.searchChanged(_:))
         target.field = field
         target.model = model
         return field
     }
 
-    func updateNSView(_ field: NSTextField, context: Context) {
+    func updateNSView(_ field: NSSearchField, context: Context) {
         if field.stringValue != model.query { field.stringValue = model.query }
     }
 }
@@ -96,6 +103,8 @@ struct ReviewWindow: View {
     var search = ReviewSearchTarget()
     @State private var targeted = false
     @State private var pendingDrop: URL?
+    @FocusState private var reviewFocused: Bool
+    @AccessibilityFocusState private var reviewAccessibilityFocused: Bool
     #if !LEGACY_REVIEW
     @State private var discovery: DiscoveryDraft?
     #endif
@@ -125,27 +134,37 @@ struct ReviewWindow: View {
         .frame(minWidth: model.selection == nil ? 490 : 510,
                minHeight: model.selection == nil ? 280 : 350)
         .toolbar {
-            #if !LEGACY_REVIEW
-            Button("Cleaning Plugins", systemImage: "puzzlepiece.extension") {
-                openWindow(id: "plugins")
-            }.help("Cleaning Plugins")
-            #endif
-            if model.receipt != nil {
-                Button("Last receipt", systemImage: "doc.text") { model.showingReceipt = true }
+            if model.selection != nil {
+                ToolbarItem(placement: .navigation) {
+                    Button("Home", systemImage: "house") { model.home() }
+                        .labelStyle(.titleAndIcon)
+                        .help("Return Home and clear the selection")
+                }
+                if #available(macOS 26, *) {
+                    ToolbarSpacer(.flexible)
+                }
+            }
+            ToolbarItemGroup {
+                #if !LEGACY_REVIEW
+                Button("Cleaning Plugins", systemImage: "puzzlepiece.extension") {
+                    openWindow(id: "plugins")
+                }.help("Cleaning Plugins")
+                #endif
+                if model.receipt != nil {
+                    Button("Last receipt", systemImage: "doc.text") { model.showingReceipt = true }
+                }
+                if model.selection != nil {
+                    Button("Rescan", systemImage: "arrow.clockwise") { model.rescan() }
+                        .keyboardShortcut("r").help("Rescan")
+                }
             }
             if model.selection != nil {
-                Button("Drop view", systemImage: "tray.and.arrow.down") { model.home() }
-                    .help("Return to drop view and clear selection")
-                Button("Rescan", systemImage: "arrow.clockwise") { model.rescan() }
-                    .keyboardShortcut("r")
-                HStack {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    ReviewSearchField(model: model, target: search).frame(width: 125)
-                    if !model.query.isEmpty {
-                        Button("Clear search", systemImage: "xmark.circle.fill") { model.query = "" }
-                            .buttonStyle(.plain)
-                    }
-                }.padding(.horizontal, 8).padding(.vertical, 5).background(.quaternary, in: Capsule())
+                if #available(macOS 26, *) {
+                    ToolbarSpacer(.fixed)
+                }
+                ToolbarItem {
+                    ReviewSearchField(model: model, target: search).frame(width: 160)
+                }
             }
         }
         .onAppear { model.recover() }
@@ -157,7 +176,12 @@ struct ReviewWindow: View {
             if phase == .active { model.revalidateAccess() }
         }
         .sheet(item: $model.details) { entry in FindingInspector(entry: entry, model: model) }
-        .sheet(isPresented: $model.reviewing, onDismiss: { model.cancel() }) {
+        .sheet(isPresented: $model.reviewing, onDismiss: {
+            model.cancel()
+            guard model.mayReview else { return }
+            reviewFocused = true
+            reviewAccessibilityFocused = true
+        }) {
             ConfirmationSheet(model: model)
         }
         .sheet(isPresented: $model.showingReceipt) {
@@ -191,8 +215,8 @@ struct ReviewWindow: View {
                 .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(
                     Color.accentColor.opacity(targeted ? 1 : 0.5), style: StrokeStyle(lineWidth: 2, dash: [6, 5])))
                 .accessibilityHidden(true)
-            Text("Your Mac has a junk drawer, too.").font(.title2.bold())
-            Text("Drop an app here to see what it left behind. You choose what goes.")
+            Text("Even Macs collect crumbs.").font(.title2.bold())
+            Text("Drop an app here to review its caches.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 355)
             HStack(spacing: 12) {
                 Button("Scan All Caches") { model.start() }
@@ -240,31 +264,26 @@ struct ReviewWindow: View {
                 Picker("Group", selection: $model.grouping) {
                     Label("By App", systemImage: "square.grid.2x2").tag(ReviewGrouping.app)
                     Label("By Type", systemImage: "list.bullet").tag(ReviewGrouping.type)
-                    if model.grouping == .location { Text("By Location").tag(ReviewGrouping.location) }
+                    Label("By Location", systemImage: "folder").tag(ReviewGrouping.location)
                 }.pickerStyle(.segmented).labelsHidden().fixedSize()
-                Menu {
-                    Picker("Show", selection: $model.filter) {
-                        Text("All").tag(ReviewFilter.all)
-                        Text("Available").tag(ReviewFilter.available)
-                        Text("Protected & locked").tag(ReviewFilter.protected)
-                        Text("Selected").tag(ReviewFilter.selected)
-                    }
-                    Divider()
-                    Button("By Location") { model.grouping = .location }
-                } label: {
-                    Label("Filter and group", systemImage: model.filter == .all
-                          ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
-                        .labelStyle(.iconOnly)
-                }.menuStyle(.borderlessButton).fixedSize()
+                Picker("Filter", selection: $model.filter) {
+                    Label("All Items", systemImage: "line.3.horizontal.decrease.circle").tag(ReviewFilter.all)
+                    Label("Available", systemImage: "circle").tag(ReviewFilter.available)
+                    Label("Locked", systemImage: "lock").tag(ReviewFilter.protected)
+                    Label("Selected", systemImage: "checkmark.circle").tag(ReviewFilter.selected)
+                }.pickerStyle(.menu).labelsHidden().fixedSize()
+                    .accessibilityIdentifier("review.filter")
                 Spacer()
-                if groups.isEmpty && state.snapshot.warning != nil {
-                    Text("Size unavailable").foregroundStyle(.secondary)
-                } else if groups.contains(where: { $0.rows.contains { $0.files == 0 } }) {
-                    Text("Partial estimate").foregroundStyle(.secondary)
-                } else {
-                    Text("\(reviewSize(total)) shown").foregroundStyle(.secondary).monospacedDigit()
-                }
-            }.padding(.horizontal, 17).padding(.vertical, 12)
+                Group {
+                    if groups.isEmpty && state.snapshot.warning != nil {
+                        Text("Size unavailable")
+                    } else if groups.contains(where: { $0.rows.contains { $0.files == 0 } }) {
+                        Text("Partial estimate")
+                    } else if !groups.isEmpty {
+                        Text("\(reviewSize(total)) shown").monospacedDigit()
+                    }
+                }.font(.callout).foregroundStyle(.secondary)
+            }.controlSize(.small).padding(.horizontal, 18).padding(.vertical, 10)
             if !model.exclusions.isEmpty {
                 Label("Some locations are excluded in Settings.", systemImage: "folder.badge.minus")
                     .font(.callout).foregroundStyle(.secondary).padding(.bottom, 8)
@@ -274,7 +293,7 @@ struct ReviewWindow: View {
                     Text(url.lastPathComponent).lineLimit(1)
                     Spacer()
                     Button("Show all caches") { model.start() }.buttonStyle(.link)
-                }.padding(.horizontal, 17).padding(.bottom, 8)
+                }.padding(.horizontal, 18).padding(.bottom, 8)
             }
             if let warning = state.snapshot.warning {
                 Text(warning).font(.callout).padding(7).frame(maxWidth: .infinity)
@@ -300,23 +319,40 @@ struct ReviewWindow: View {
                     if state.selected.isEmpty { Text("Nothing selected").bold() }
                     else if state.fileCount == 1 { Text("1 file selected · \(reviewSize(state.selectedBytes))").bold() }
                     else { Text("\(state.fileCount) files selected · \(reviewSize(state.selectedBytes))").bold() }
+                    if state.hiddenCount > 0 {
+                        HStack(spacing: 5) {
+                            Image(systemName: "eye.slash").accessibilityHidden(true)
+                            if state.hiddenCount == 1 { Text("1 selected target hidden") }
+                            else { Text("\(state.hiddenCount) selected targets hidden") }
+                        }.font(.callout)
+                    } else if model.receipt != nil {
+                        Text("Dismiss the receipt before cleanup.").font(.caption)
+                    }
                     if state.complete || state.foundBytes > 0 {
                         Text("Estimates · \(reviewSize(state.foundBytes)) found · \(reviewSize(state.eligibleBytes)) eligible")
                             .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                     }
-                    if state.hiddenCount > 0 {
-                        if state.hiddenCount == 1 { Text("1 selected target hidden").font(.caption) }
-                        else { Text("\(state.hiddenCount) selected targets hidden").font(.caption) }
-                    } else if model.receipt != nil {
-                        Text("Dismiss the receipt before cleanup.").font(.caption)
-                    }
                 }
                 Spacer()
                 if !state.selected.isEmpty { Button("Clear") { model.clear() }.buttonStyle(.link) }
-                Button("Review…") { model.review() }.buttonStyle(.borderedProminent).controlSize(.large)
+                Button("Review…", action: openReview)
+                    .buttonStyle(.borderedProminent).controlSize(.large)
+                    .focusable(model.mayReview)
+                    .focused($reviewFocused)
+                    .accessibilityFocused($reviewAccessibilityFocused)
+                    .onKeyPress(.space, phases: .down) { key in
+                        guard key.modifiers.isEmpty, reviewFocused, model.mayReview else { return .ignored }
+                        openReview()
+                        return .handled
+                    }
                     .keyboardShortcut(.defaultAction).disabled(!model.mayReview)
             }.padding(.horizontal, 18).padding(.vertical, 13)
         }
+    }
+
+    private func openReview() {
+        search.endEditing()
+        model.review()
     }
 
     @ViewBuilder private func empty(_ state: SelectionState) -> some View {

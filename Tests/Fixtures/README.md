@@ -19,7 +19,7 @@ app="$(Tests/Fixtures/build-empty.command)"
 open -n "$app"
 ```
 
-Verify the fixture identity `local.thoroughly.EmptyFixture`. Scan all for an empty list and disabled Review. Return to Drop view and try App Leftovers for an incomplete scan. Quit between launches.
+Verify the fixture identity `local.thoroughly.EmptyFixture`. Scan all for an empty list and disabled Review. Return Home and try App Leftovers for an incomplete scan. Quit between launches.
 
 ```sh
 open -n "$app" --args --journal "$(uuidgen)" --rows

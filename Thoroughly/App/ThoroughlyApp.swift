@@ -113,10 +113,13 @@ private struct ReviewWindowSize: NSViewRepresentable {
         }
 
         private func resize() {
-            guard let window, let screen = window.screen, let request, request != applied else { return }
+            guard let window, let request, request != applied else { return }
+            // Keep Search visible even when the user or a sheet controls the frame.
+            let previous = applied
+            window.titleVisibility = request == .results ? .hidden : .visible
             applied = request
-            guard !window.styleMask.contains(.fullScreen), !window.inLiveResize,
-                  window.attachedSheet == nil else { return }
+            guard let screen = window.screen, !window.styleMask.contains(.fullScreen),
+                  !window.inLiveResize, window.attachedSheet == nil else { return }
             let current = window.frame
             let layout = window.contentLayoutRect.size
             let target = request == .results
@@ -127,7 +130,10 @@ private struct ReviewWindowSize: NSViewRepresentable {
             let height = min(bounds.height, current.height - layout.height + target.height)
             let x = min(max(bounds.minX, current.midX - width / 2), bounds.maxX - width)
             let y = min(max(bounds.minY, current.maxY - height), bounds.maxY - height)
-            window.setFrame(NSRect(x: x, y: y, width: width, height: height), display: true)
+            // Restore silently. Animate only navigation between Home and results.
+            let navigating = previous == .results || (previous != nil && request == .results)
+            window.setFrame(NSRect(x: x, y: y, width: width, height: height), display: true,
+                            animate: navigating && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         }
     }
 }
