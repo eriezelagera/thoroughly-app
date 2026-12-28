@@ -10,6 +10,17 @@ private func website(_ name: String, _ size: Int64, locked: Bool = false) -> Ent
                  block: locked ? "Protected" : nil, fingerprint: Data(), chain: [])
 }
 
+@Test func longWildcardPreviewMatchesProjectionAcrossLargeResults() {
+    let target = website("header.webp", 1)
+    let rows = (0..<10_000).map { website("image-\($0).avif", 1) } + [target]
+    let snapshot = ScanSnapshot(ScanRequest(), .complete, entries: rows)
+    let rule = ResultExclusion(.path, String(repeating: "*", count: 4091) + ".WEBP")
+    #expect(rule.valid)
+    let state = SelectionState(snapshot, exclusions: [rule])
+    #expect(state.excludedCount == 1)
+    #expect(state.preview(rule).map(\.id) == [target.id])
+}
+
 @Test func resultExclusionsPreviewEveryGroupAndLockOnlyWholeMatches() throws {
     let a = website("header-background.webp", 84), b = website("photo.avif", 56)
     let snapshot = ScanSnapshot(ScanRequest(), .complete, entries: [a, b])
@@ -23,6 +34,9 @@ private func website(_ name: String, _ size: Int64, locked: Bool = false) -> Ent
     #expect(state.preview(.init(.folder, a.location)).count == 2)
     #expect(state.preview(.init(.folder, String(a.location.dropLast()))).isEmpty)
     #expect(state.preview(.init(.path, "*/Website Cache/*/*.avif")).map(\.id) == [b.id])
+    #expect(state.preview(.init(.filename, "***")).count == 2)
+    #expect(state.preview(.init(.filename, "H**der***.WEBP")).map(\.id) == [a.id])
+    #expect(state.preview(.init(.filename, "photo*oto.avif")).isEmpty)
     #expect(!ResultExclusion(.filename, "images/*").valid)
     #expect(!ResultExclusion(.path, " ").valid)
     state.query = ""

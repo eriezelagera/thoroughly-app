@@ -87,40 +87,52 @@ public struct ResultExclusion: Codable, Hashable, Identifiable, Sendable {
         }
     }
 
-    // Only * is special. Match the entire string without regular expressions or backtracking.
-    private func matchesPattern(_ candidate: String) -> Bool {
+    // Prepare the anchored literals once per preview or projection. Only * is special.
+    private func patternMatcher() -> (String) -> Bool {
         let pattern = value.lowercased()
-        var rest = candidate.lowercased()[...]
-        guard pattern.contains("*") else { return rest == pattern }
+        guard pattern.contains("*") else { return { $0.lowercased() == pattern } }
         let parts = pattern.split(separator: "*", omittingEmptySubsequences: false)
         let first = parts[0], last = parts[parts.count - 1]
-        guard rest.hasPrefix(first) else { return false }
-        rest = rest.dropFirst(first.count)
-        guard rest.hasSuffix(last) else { return false }
-        rest = rest.dropLast(last.count)
-        for part in parts.dropFirst().dropLast() where !part.isEmpty {
-            guard let match = rest.range(of: part) else { return false }
-            rest = rest[match.upperBound...]
+        let middle = parts.dropFirst().dropLast().filter { !$0.isEmpty }
+        return { candidate in
+            var rest = candidate.lowercased()[...]
+            guard rest.hasPrefix(first) else { return false }
+            rest = rest.dropFirst(first.count)
+            guard rest.hasSuffix(last) else { return false }
+            rest = rest.dropLast(last.count)
+            for part in middle {
+                guard let match = rest.range(of: part) else { return false }
+                rest = rest[match.upperBound...]
+            }
+            return true
         }
-        return true
     }
 
-    fileprivate func matches(_ row: Entry, files: [InspectedFile]) -> Bool {
+    fileprivate func matcher() -> (Entry, [InspectedFile]) -> Bool {
         switch kind {
         case .app:
-            return row.appName == value
+            return { row, _ in row.appName == value }
         case .folder:
-            let folder = value.lowercased(), path = row.id.lowercased()
-            return path == folder || path.hasPrefix(folder == "/" ? "/" : folder + "/")
-                || (row.isFolder && folder.hasPrefix(path + "/"))
+            let folder = value.lowercased()
+            return { row, _ in
+                let path = row.id.lowercased()
+                return path == folder || path.hasPrefix(folder == "/" ? "/" : folder + "/")
+                    || (row.isFolder && folder.hasPrefix(path + "/"))
+            }
         case .filename:
-            if !row.isFolder { return matchesPattern(row.rule.url.lastPathComponent) }
-            return (row.selectable && row.files != files.count) || files.contains { matchesPattern($0.url.lastPathComponent) }
+            let matches = patternMatcher()
+            return { row, files in
+                if !row.isFolder { return matches(row.rule.url.lastPathComponent) }
+                return (row.selectable && row.files != files.count) || files.contains { matches($0.url.lastPathComponent) }
+            }
         case .path:
-            if matchesPattern(row.id) { return true }
-            guard row.isFolder else { return false }
-            return (row.selectable && row.files != files.count) || row.subdirectories.contains(where: matchesPattern)
-                || files.contains { matchesPattern($0.url.path) }
+            let matches = patternMatcher()
+            return { row, files in
+                if matches(row.id) { return true }
+                guard row.isFolder else { return false }
+                return (row.selectable && row.files != files.count) || row.subdirectories.contains(where: matches)
+                    || files.contains { matches($0.url.path) }
+            }
         }
     }
 }
@@ -206,8 +218,9 @@ public struct SelectionState: Sendable {
             }
         }
         contents = index
+        let matchers = exclusions.map { $0.matcher() }
         let rows = snapshot.entries.map { row -> Entry in
-            guard exclusions.contains(where: { $0.matches(row, files: index[row.id] ?? []) }) else { return row }
+            guard matchers.contains(where: { $0(row, index[row.id] ?? []) }) else { return row }
             var locked = row
             locked.isExcluded = true
             locked.block = row.block ?? String(localized: "Excluded by you")
@@ -221,7 +234,8 @@ public struct SelectionState: Sendable {
     public var excludedCount: Int { snapshot.entries.count(where: \.isExcluded) }
 
     public func preview(_ rule: ResultExclusion) -> [Entry] {
-        snapshot.entries.filter { rule.matches($0, files: children(of: $0)) }
+        let matches = rule.matcher()
+        return snapshot.entries.filter { matches($0, children(of: $0)) }
     }
 
     public func children(of entry: Entry) -> [InspectedFile] { contents[entry.id] ?? [] }
