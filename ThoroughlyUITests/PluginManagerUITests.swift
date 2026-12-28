@@ -1,6 +1,77 @@
 import XCTest
 
 final class PluginManagerUITests: FixtureTestCase {
+    func testToolbarSearchKeepsEachTabQuery() throws {
+        let app = try fixture()
+        app.launchArguments = ["--journal", UUID().uuidString, "--plugins"]
+        launchFixture(app, showingPlugins: true)
+        let window = app.windows["plugins"]
+        let group = window.buttons["plugins.group.app.com.apple.dt.xcode"]
+        XCTAssertTrue(group.waitForExistence(timeout: 6))
+        let search = window.searchFields["Search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 3))
+        capture(window, "Installed")
+        XCTAssertLessThan(search.frame.width, 60)
+        func typeQuery(_ query: String) {
+            search.click()
+            XCTAssertTrue(search.waitForExistence(timeout: 3))
+            XCTAssertGreaterThan(search.frame.width, 120)
+            search.typeText(query)
+            XCTAssertEqual(search.value as? String, query)
+        }
+        typeQuery("zznomatches")
+        XCTAssertTrue(group.waitForNonExistence(timeout: 3))
+        capture(window, "Searching")
+        clickFixtureControl(window.radioButtons["Browse"], in: app)
+        XCTAssertEqual(search.value as? String, "")
+        typeQuery("xcode")
+        clickFixtureControl(window.radioButtons["Installed"], in: app)
+        XCTAssertEqual(search.value as? String, "zznomatches")
+        clickFixtureControl(window.radioButtons["Browse"], in: app)
+        XCTAssertEqual(search.value as? String, "xcode")
+    }
+
+    func testNewPluginModesAndInlineError() throws {
+        let app = try fixture()
+        app.launchArguments = ["--journal", UUID().uuidString, "--combined", "--discovery"]
+        launchFixture(app, showingPlugins: true)
+        let window = app.windows["plugins"]
+        func press(_ title: String) {
+            clickFixtureControl(window.buttons[title].firstMatch, in: app)
+        }
+        press("Add Plugin…")
+        press("YAML")
+        let editor = window.textViews.firstMatch
+        guard editor.waitForExistence(timeout: 3) else { return XCTFail("Blank YAML editor did not open") }
+        press("Form")
+        press("Choose App…")
+        XCTAssertTrue(window.staticTexts["com.paperstudio.mac"].waitForExistence(timeout: 3))
+        press("YAML")
+        XCTAssertTrue((editor.value as? String)?.contains("com.paperstudio.mac") == true)
+        let header = window.staticTexts["New Plugin"]
+        let top = header.frame.minY
+        editor.click()
+        app.typeKey("a", modifierFlags: .command)
+        app.typeText("invalid")
+        press("Form")
+        let error = window.staticTexts["plugins.error"]
+        XCTAssertTrue(error.waitForExistence(timeout: 3))
+        XCTAssertEqual(header.frame.minY, top, accuracy: 1)
+        XCTAssertGreaterThan(error.frame.minY, editor.frame.maxY)
+        XCTAssertEqual(editor.value as? String, "invalid")
+        XCTAssertEqual(window.sheets.count, 0)
+        capture(window, "Inline error")
+        press("Cancel")
+        XCTAssertFalse(error.exists)
+    }
+
+    private func capture(_ window: XCUIElement, _ name: String) {
+        let shot = XCTAttachment(screenshot: window.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     func testAppDisclosureAndIndependentRuleControls() throws {
         let app = try fixture()
         app.launchArguments = ["--journal", UUID().uuidString, "--plugins"]

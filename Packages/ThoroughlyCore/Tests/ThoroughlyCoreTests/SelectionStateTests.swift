@@ -10,6 +10,50 @@ private func website(_ name: String, _ size: Int64, locked: Bool = false) -> Ent
                  block: locked ? "Protected" : nil, fingerprint: Data(), chain: [])
 }
 
+@Test func resultExclusionsPreviewEveryGroupAndLockOnlyWholeMatches() throws {
+    let a = website("header-background.webp", 84), b = website("photo.avif", 56)
+    let snapshot = ScanSnapshot(ScanRequest(), .complete, entries: [a, b])
+    let rule = ResultExclusion(.filename, "H*der*.WEBP")
+    var state = SelectionState(snapshot, exclusions: [rule])
+    #expect(state.visible.map(\.id) == [b.id])
+    #expect(state.eligibleBytes == b.bytes)
+    state.query = "photo"
+    #expect(state.preview(rule).map(\.id) == [a.id])
+    #expect(state.preview(.init(.app, a.appName)).count == 2)
+    #expect(state.preview(.init(.folder, a.location)).count == 2)
+    #expect(state.preview(.init(.folder, String(a.location.dropLast()))).isEmpty)
+    #expect(state.preview(.init(.path, "*/Website Cache/*/*.avif")).map(\.id) == [b.id])
+    #expect(!ResultExclusion(.filename, "images/*").valid)
+    #expect(!ResultExclusion(.path, " ").valid)
+    state.query = ""
+    state.filter = .excluded
+    #expect(state.visible.map(\.id) == [a.id])
+    state.toggle(a)
+    state.toggleVisible(snapshot.entries)
+    #expect(state.selected.isEmpty)
+    #expect(SelectionPlan(state.snapshot, selecting: [a.id]) == nil)
+}
+
+@Test func exclusionOfChildOrEmptyDirectoryProtectsTheEntireUnit() throws {
+    try Sandbox().run { s in
+        let root = s.rules[0]
+        try FileManager.default.createDirectory(at: root.url.appendingPathComponent("Cache"),
+                                                withIntermediateDirectories: false)
+        let snapshot = ScanSnapshot.build(rules: s.rules, activity: inactive)
+        let baseline = SelectionState(snapshot)
+        let entry = try #require(baseline.visible.first { $0.id == root.id })
+        #expect(entry.selectable)
+        let child = try #require(baseline.children(of: entry).first)
+        for rule in [ResultExclusion(.filename, child.url.lastPathComponent), .init(.path, "*/first/cache"),
+                     .init(.path, child.url.path), .init(.folder, root.id + "/Cache")] {
+            let state = SelectionState(snapshot, exclusions: [rule])
+            #expect(baseline.preview(rule).map(\.id) == state.snapshot.entries.filter(\.isExcluded).map(\.id))
+            #expect(!state.visible.contains { $0.id == root.id })
+            #expect(SelectionPlan(state.snapshot, selecting: [root.id]) == nil)
+        }
+    }
+}
+
 @Test func exactSafariUnitsSurviveProjectionAndConfirmation() throws {
     let a = website("header-background.webp", 84), b = website("product-gallery.avif", 56)
     let c = website("thumbnail-sprite.png", 20), d = website("cookies", 1, locked: true)
@@ -21,7 +65,7 @@ private func website(_ name: String, _ size: Int64, locked: Bool = false) -> Ent
     state.toggle(d)
     for grouping in ReviewGrouping.allCases {
         state.grouping = grouping
-        #expect(state.groups.flatMap(\.rows).count == 4)
+        #expect(state.sections.flatMap(\.groups).flatMap(\.rows).count == 4)
         #expect(state.selectedBytes == 104_000_000)
         #expect(state.mark(for: state.visible) == .mixed)
     }
@@ -101,6 +145,8 @@ private func website(_ name: String, _ size: Int64, locked: Bool = false) -> Ent
         #expect(blocked.accessState == .needed && !blocked.selectable)
         #expect(blocked.inspectionTarget?.accepts(folder.url) == true)
         let granted = try #require(blocked.inspectionTarget)
+        let excluded = SelectionState(denied, exclusions: [.init(.folder, folder.id)])
+        #expect(excluded.snapshot.entries.first { $0.id == folder.id }?.inspectionTarget == nil)
         let scoped = Review.inventory(ScanRequest(inspection: granted), activity: inactive) { _ in
             Issue.record("A grant must not enumerate unrelated roots")
             return RuleResolver(visible: [], constraints: [])
@@ -119,6 +165,34 @@ private func website(_ name: String, _ size: Int64, locked: Bool = false) -> Ent
     }
 }
 
+@Test func selectAllPreservesHiddenAndFrozenChoices() throws {
+    let a = website("first.webp", 1), b = website("second.webp", 2)
+    let rows = [a, b, website("locked.webp", 3, locked: true), website("excluded.webp", 4)]
+    let snapshot = ScanSnapshot(ScanRequest(), .complete, entries: rows)
+    var state = SelectionState(snapshot, exclusions: [.init(.filename, "excluded.webp")])
+    state.query = "first"
+    state.selectAllVisible()
+    state.selectAllVisible()
+    #expect(state.selected == [a.id])
+    state.query = "second"
+    state.selectAllVisible()
+    #expect(state.hiddenCount == 1)
+    state.query = ""
+    state.selectAllVisible()
+    state.filter = .excluded
+    state.selectAllVisible()
+    #expect(state.selected == [a.id, b.id])
+    state.filter = .all
+    state.toggle(b)
+    let frozen = state.freeze()
+    let plan = try #require(frozen)
+    state.selectAllVisible()
+    #expect(state.selected == [a.id] && state.plan?.id == plan.id)
+    var partial = SelectionState(ScanSnapshot(ScanRequest(), .partial([.budget]), entries: rows))
+    partial.selectAllVisible()
+    #expect(partial.selected.isEmpty)
+}
+
 @Test func childSearchCannotPromoteAFileToWholeFolderConsent() throws {
     try Sandbox().run { s in
         var state = SelectionState(ScanSnapshot.build(rules: s.rules, activity: inactive))
@@ -130,6 +204,8 @@ private func website(_ name: String, _ size: Int64, locked: Bool = false) -> Ent
         #expect(state.visible.map(\.id) == [row.id])
         #expect(state.visibleChildren(of: row).map(\.url) == [file.url])
         #expect(!state.canChoose(row))
+        state.selectAllVisible()
+        #expect(state.selected.isEmpty)
         state.toggle(row)
         #expect(state.selected.isEmpty)
         state.toggleVisible(state.visible)

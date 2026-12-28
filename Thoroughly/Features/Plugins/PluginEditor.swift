@@ -13,6 +13,7 @@ final class PluginDraft {
     var preview: PluginPreview?
     var yaml = "" { didSet { preview = nil } }
     private(set) var advanced = false
+    private var requiredBundleID: String?
 
     init(_ document: PluginDocument, app: URL? = nil, replacing: String? = nil,
          source: PluginDraftBuilder? = nil) {
@@ -20,25 +21,36 @@ final class PluginDraft {
         self.app = app
         self.replacing = replacing
         self.source = source
+        let id = document.application.bundleID
+        requiredBundleID = id.isEmpty ? nil : id
     }
 
     func switchMode() throws {
+        let text = try TemplateCodec.editorText(document)
         if advanced {
-            let parsed = try TemplateCodec.decode(yaml)
-            if parsed.application.bundleID != document.application.bundleID { app = nil }
-            document = parsed
-        } else { yaml = try TemplateCodec.encode(document) }
+            // An unchanged template can return to its incomplete form without importing anything.
+            if !yaml.utf8.elementsEqual(text.utf8) {
+                let parsed = try TemplateCodec.decode(yaml)
+                if parsed.application.bundleID != document.application.bundleID {
+                    app = nil
+                    requiredBundleID = parsed.application.bundleID
+                }
+                document = parsed
+            }
+        } else { yaml = text }
         advanced.toggle()
     }
 
-    func choose() throws {
-        guard let (url, id) = try PluginHost.chooseApp() else { return }
-        if !document.application.bundleID.isEmpty && document.application.bundleID != id {
+    func choose(_ selection: (URL, String)?) throws {
+        guard let (url, id) = selection else { return }
+        if let requiredBundleID, requiredBundleID != id {
             throw CocoaError(.fileReadCorruptFile)
+        }
+        if document.name.isEmpty || document.name == app?.deletingPathExtension().lastPathComponent {
+            document.name = url.deletingPathExtension().lastPathComponent
         }
         app = url
         document.application.bundleID = id
-        if document.name.isEmpty { document.name = url.deletingPathExtension().lastPathComponent }
     }
 }
 
@@ -140,7 +152,11 @@ struct PluginEditor: View {
                     Spacer()
                     if draft.source == nil {
                         Button("Choose App…") {
-                            do { try draft.choose(); manager.problem = nil }
+                            do {
+                                guard let selection = try PluginHost.chooseApp() else { return }
+                                try draft.choose(selection)
+                                manager.problem = nil
+                            }
                             catch { manager.problem = String(localized: "Choose the installed app with the matching bundle ID.") }
                         }
                     }
@@ -199,6 +215,8 @@ private struct RuleForm: View {
                       prompt: Text(verbatim: "heic, png"))
         }
         Stepper("At least \(rule.minimumAgeDays) days old", value: $rule.minimumAgeDays, in: 1...365)
+        Text("Recent copies, edits and metadata changes restart the age count.")
+            .font(.caption).foregroundStyle(.secondary)
     }
 }
 #endif

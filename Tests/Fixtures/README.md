@@ -19,7 +19,7 @@ app="$(Tests/Fixtures/build-empty.command)"
 open -n "$app"
 ```
 
-Verify the fixture identity `local.thoroughly.EmptyFixture`. Scan all for an empty list and disabled Review. Return Home and try App Leftovers for an incomplete scan. Quit between launches.
+Verify the fixture identity `local.thoroughly.EmptyFixture`. Choose **Scan My Mac** for an empty list and disabled Review. Use separate launches with `--partial` for incomplete coverage and `--combined` for synthetic cache and leftover sections.
 
 ```sh
 open -n "$app" --args --journal "$(uuidgen)" --rows
@@ -38,7 +38,7 @@ Run `Tests/Fixtures/build-empty.command --check` to persist, reopen and dismiss 
 
 ### Offline discovery
 
-The isolated Fixture plan runs `DiscoveryUITests` with a fresh journal UUID and `--discovery`. Its host supplies a generated Paper Studio installation, fixed clock, sparse files, isolated registry and synthetic registration. It never opens an OS picker. The normal UI target skips this test. The cold launch uses the same UUID and resolves saved rules against the generated cache. Verify both matching filenames, empty cleanup selection and disabled Review. The 1,100 MB figure measures file lengths. Allocated space can be much smaller.
+The isolated Fixture plan runs `DiscoveryUITests` with a fresh journal UUID and `--discovery`. Choose **Discover App…** in Cleaning Plugins. The fixture supplies a generated Paper Studio installation, fixed clock, sparse files, isolated registry and synthetic registration. It never opens an OS picker. The normal UI target skips this test. The cold launch uses the same UUID and resolves saved rules against the generated cache. Verify both matching filenames, empty cleanup selection and disabled Review. The 1,100 MB figure measures file lengths. Allocated space can be much smaller.
 
 ### Existing review scenarios
 

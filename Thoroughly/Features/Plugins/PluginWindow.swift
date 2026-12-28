@@ -198,7 +198,24 @@ struct PluginGroup: Identifiable {
     var enabledCount: Int { items.filter(\.enabled).count }
 }
 
+/// Keep validation feedback outside the editor's scrollable content and header.
+struct PluginFeedback: View {
+    let message: String
+
+    var body: some View {
+        Divider()
+        HStack(alignment: .firstTextBaseline) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                .accessibilityHidden(true)
+            Text(verbatim: message).textSelection(.enabled).accessibilityIdentifier("plugins.error")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal).padding(.vertical, 10)
+    }
+}
+
 struct PluginWindow: View {
+    @State private var discovery: DiscoveryDraft?
     @State private var manager: PluginManager
     @State private var search = ""
     @State private var browseSearch = ""
@@ -213,13 +230,6 @@ struct PluginWindow: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if manager.state?.readOnly == true {
-                Label("Plugin storage is unavailable. Showing a read-only fallback. Scanning and changes are paused. Preserve your settings and reopen the window to check again.",
-                      systemImage: "exclamationmark.triangle").padding()
-            }
-            if let problem = manager.problem {
-                Text(verbatim: problem).foregroundStyle(.red).padding().textSelection(.enabled)
-            }
             if let offer = manager.offer, let state = manager.state {
                 CatalogDetail(manager: manager, state: state, offer: offer).disabled(manager.busy)
             } else if let draft = manager.draft {
@@ -234,8 +244,13 @@ struct PluginWindow: View {
             } else {
                 ProgressView("Loading plugins…").frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            if let problem = manager.problem { PluginFeedback(message: problem) }
+            if manager.state?.readOnly == true {
+                PluginFeedback(message: String(localized: "Plugin storage is unavailable. Showing a read-only fallback. Scanning and changes are paused. Preserve your settings and reopen the window to check again."))
+            }
         }
         .frame(minWidth: 620, minHeight: 500)
+        .sheet(item: $discovery) { session in DiscoveryWindow(session: session) }
         .onDisappear { manager.endChecks(); manager.dismissOffer() }
         .onChange(of: manager.state?.items.map(\.id), initial: true) { refreshApplications() }
         .onChange(of: activity) { if activity != .inactive { refreshApplications() } }
@@ -257,11 +272,19 @@ struct PluginWindow: View {
         let items = relevant.filter { $0.matches(search) }
         return VStack(spacing: 0) {
             HStack {
-                Picker("Plugins", selection: $browsing) {
-                    Text("Installed").tag(false)
-                    Text("Browse").tag(true)
-                }.pickerStyle(.segmented).labelsHidden().fixedSize()
+                if !browsing {
+                    Toggle("Show all plugins", isOn: $showAll)
+                        .help("Include bundled rules even when the app or its data hasn’t been detected. Scanning is unchanged.")
+                }
                 Spacer()
+                Button("Discover App…") {
+                    do {
+                        guard let url = try PluginHost.selectApplication() else { return }
+                        discovery = DiscoveryDraft(app: url, review: manager.review)
+                    } catch { manager.problem = DiscoveryIssue.identity.localizedDescription }
+                }
+                .help("Find scan rules for an unsupported app")
+                .disabled(!manager.writable)
                 Button("Import…") { manager.importDocument() }.disabled(!manager.writable)
                 Button("Add Plugin…", systemImage: "plus") {
                     manager.draft = PluginDraft(.draft())
@@ -275,16 +298,11 @@ struct PluginWindow: View {
                 CatalogBrowse(manager: manager, state: state, search: $browseSearch)
                     .onDisappear { manager.cancelRefresh() }
             } else {
-                Toggle("Show all plugins", isOn: $showAll)
-                    .help("Include bundled rules even when the app or its data hasn’t been detected. Scanning is unchanged.")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal).padding(.vertical, 8)
                 List {
                     ForEach(items) { group in
                         PluginGroupRow(group: group, manager: manager, search: search)
                     }
                 }.listStyle(.plain)
-                .searchable(text: $search, prompt: "Search plugins")
                 .overlay {
                     if state.items.isEmpty && state.readOnly {
                         ContentUnavailableView("Plugin storage unavailable", systemImage: "lock")
@@ -311,6 +329,16 @@ struct PluginWindow: View {
                     Label("Checks allowed", systemImage: "network")
                 } else { Label("Local only", systemImage: "lock") }
             }.foregroundStyle(.secondary).padding()
+        }
+        .searchable(text: browsing ? $browseSearch : $search, placement: .toolbar, prompt: "Search")
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker("Plugins", selection: $browsing) {
+                    Text("Installed").tag(false)
+                    Text("Browse").tag(true)
+                }.pickerStyle(.segmented).labelsHidden().fixedSize()
+                    .modifier(ResultMotion(value: browsing))
+            }
         }
     }
 }

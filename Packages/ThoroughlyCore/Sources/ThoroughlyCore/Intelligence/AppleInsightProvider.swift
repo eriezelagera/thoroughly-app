@@ -37,8 +37,10 @@ public struct AppleInsightProvider: InsightProvider {
                 ]), dependencies: [])
                 try Task.checkCancellation()
                 let session = LanguageModelSession(model: SystemLanguageModel.default, tools: [], instructions: """
-                    Choose the best supported interpretation of file metadata. Render and thumbnail patterns
-                    can be related previews. Previews and build files may take time to regenerate.
+                    Choose the interpretation supported by the supplied category. A web category indicates
+                    cached website resources that may need to download again. It says nothing about sign-ins,
+                    cookies or browsing history. Render and thumbnail patterns can be related previews.
+                    Previews and build files may take time to regenerate. Size and age never establish purpose.
                     Choose uncertainty if evidence is insufficient. Never infer last use or recommend actions.
                     """)
                 let output = try await session.respond(to: input.prompt, schema: schema).content

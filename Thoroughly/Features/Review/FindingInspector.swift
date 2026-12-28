@@ -4,7 +4,8 @@ import ThoroughlyCore
 
 extension Entry {
     var lockLabel: String? {
-        switch accessState {
+        if isExcluded { return String(localized: "Excluded") }
+        return switch accessState {
         case .protected: String(localized: "Protected")
         case .inUse: String(localized: "In use")
         case .needed: String(localized: "Access needed")
@@ -27,6 +28,7 @@ struct FindingInspector: View {
             }.frame(maxHeight: 500)
             controls
         }.padding(24).frame(width: 530)
+        .onExitCommand { dismiss() }
     }
 
     private func evidence(_ copy: RuleExplanation) -> some View {
@@ -34,6 +36,9 @@ struct FindingInspector: View {
             Text(verbatim: entry.id).font(.callout.monospaced()).textSelection(.enabled)
             Divider()
             LabeledContent("Matched rule", value: entry.rule.title)
+            Text(verbatim: entry.matchConfidence.label).fontWeight(.medium)
+            Text("Confidence describes the rule match. It doesn’t determine what can be removed.")
+                .font(.callout).foregroundStyle(.secondary)
             if let finding = entry.rule.finding { LabeledContent("Finding", value: finding) }
             if let date = entry.modified { LabeledContent("Last modified", value: date.formatted()) }
             LabeledContent("Allocated on disk", value: entry.files == 0

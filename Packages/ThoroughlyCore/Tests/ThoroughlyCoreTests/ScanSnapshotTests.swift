@@ -42,6 +42,45 @@ func protectsEvidenceAndUnrecognizedData(_ name: String) throws {
     }
 }
 
+@Test(arguments: [0, 1])
+func combinedScanUsesTheWholeTraversalBudget(larger: Int) throws {
+    try Sandbox().run { s in
+        var rules = s.rules
+        rules[1] = Rule("Missing", "Leftovers", rules[1].url, "Generated", finding: "Missing app")
+        for letter in ["b", "c"] {
+            let name = String(repeating: letter, count: 32) + ".cache"
+            try Data("test".utf8).write(to: rules[larger].url.appendingPathComponent(name))
+        }
+        // Two roots and four files. Either section can require four of the six visits.
+        func scan(_ limit: Int) -> ScanSnapshot {
+            ScanSnapshot.build(rules: rules, activity: inactive, discovery: Discovery(limit: limit),
+                               request: ScanRequest(mode: .combined))
+        }
+        let complete = scan(6)
+        #expect(complete.coverage == .complete)
+        #expect(complete.findings.count == 4)
+        let partial = scan(5)
+        #expect(partial.coverage == .partial([.budget]))
+        #expect(!partial.canSelectAll)
+    }
+}
+
+@Test(arguments: [true, false])
+func combinedBudgetIsolatesSections(deepLeftover: Bool) throws {
+    try Sandbox().run { s in
+        var path = s.rules[0].url
+        for _ in 0..<33 { path.appendPathComponent("nested") }
+        try FileManager.default.createDirectory(at: path, withIntermediateDirectories: true)
+        var rules = s.rules
+        let i = deepLeftover ? 0 : 1
+        rules[i] = Rule("Missing", "Leftovers", rules[i].url, "Generated", finding: "Missing app")
+        let snapshot = ScanSnapshot.build(rules: rules, activity: inactive, request: ScanRequest(mode: .combined))
+        #expect(snapshot.coverage == .partial([.budget]))
+        #expect(!snapshot.canSelectAll)
+        #expect(snapshot.entries.contains { $0.rule == rules[1] && $0.files == 1 })
+    }
+}
+
 @Test func overlappingParentsAliasesAndVersionsHaveOneAllocation() throws {
     try Sandbox().run { s in
         let parent = Rule("Parent", "Tests", s.root, "Protected", reviewOnly: true)
@@ -160,8 +199,8 @@ func extensionAloneNeverAuthorizes(_ filename: String) throws {
         let alias = s.root.appendingPathComponent("alias")
         try fm.createSymbolicLink(at: alias, withDestinationURL: child)
         let rows = [root, child, alias, lookalike].map { Rule("Sample", "Tests", $0, "Generated") }
-        for leftovers in [false, true] {
-            let request = ScanRequest(leftovers: leftovers, excludedLocations: [.npm])
+        for mode in [ScanRequest.Mode.caches, .leftovers, .combined] {
+            let request = ScanRequest(mode: mode, excludedLocations: [.npm])
             let scan = ScanSnapshot.build(rules: rows, activity: inactive, request: request, home: s.root)
             #expect(scan.entries.map(\.id) == [lookalike.path])
             #expect(scan.entries.first?.selectable == true)
@@ -177,8 +216,13 @@ func extensionAloneNeverAuthorizes(_ filename: String) throws {
 @Test func exclusionDoesNotDisappearThroughAnInspectionGrant() throws {
     try Sandbox().run { s in
         let rule = s.rules[0]
-        let scope = InspectionTarget.Scope(rule: rule, boundaries: .init([rule]), dropped: nil, leftovers: false)
+        let scope = InspectionTarget.Scope(rule: rule, boundaries: .init([rule]), dropped: nil, mode: .caches)
         let grant = try #require(InspectionTarget(rule.url, scope: scope))
+        let widened = Review.inventory(ScanRequest(mode: .combined, inspection: grant), activity: inactive) { _ in
+            Issue.record("Mismatched grant triggered discovery")
+            return .init(visible: [], constraints: [])
+        }
+        #expect(widened.coverage == .failed(.denied) && widened.entries.isEmpty)
         let request = ScanRequest(inspection: grant, excludedLocations: [.gradle])
         let result = Review.inventory(request, activity: inactive) { _ in
             Issue.record("Unexpected full scan")

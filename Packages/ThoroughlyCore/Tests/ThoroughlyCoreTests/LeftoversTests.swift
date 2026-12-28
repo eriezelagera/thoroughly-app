@@ -24,6 +24,35 @@ private func make(_ home: URL, _ relative: String, age: Int = 50) throws {
     }
 }
 
+@Test func combinedScanSharesSelectionAndSeparatesMissingApps() throws {
+    try library { home in
+        try make(home, "Caches/Codex/Default/Cache/Cache_Data/data_0")
+        try make(home, "Caches/org.demo.Old/\(fixtureCacheFile)")
+        try make(home, "Caches/org.sample.Studio/1.0/\(fixtureCacheFile)")
+        let inventory = AppInventory(installed: ["org.sample.studio"], versions: ["org.sample.studio": ["2.0"]])
+        let request = ScanRequest(mode: .combined)
+        let snapshot = Review.inventory(request, activity: quiet) { discovery in
+            RuleResolver.resolve(mode: request.mode, discovery: discovery, home: home, tmp: home, inventory: inventory)
+        }
+        var state = SelectionState(snapshot)
+        #expect(state.selected.isEmpty)
+        let old = try #require(snapshot.entries.first { $0.rule.title == "org.demo.Old" })
+        #expect(old.matchConfidence == .limited)
+        state.toggle(old)
+        for grouping in [ReviewGrouping.app, .type, .location] {
+            state.grouping = grouping
+            let sections = state.sections
+            #expect(sections.map(\.id) == [.caches, .leftovers])
+            #expect(sections.last?.groups.flatMap(\.rows).map(\.id) == [old.id])
+            #expect(sections.first?.groups.flatMap(\.rows).count == 2)
+            #expect(sections.reduce(Int64(0)) { $0 + $1.bytes } == state.foundBytes)
+        }
+        state.query = "Codex"
+        #expect(state.sections.map(\.id) == [.caches])
+        #expect(state.selected == [old.id])
+    }
+}
+
 @Test func missingAppCacheRequiresAgeAndRecheck() throws {
     try library { home in
         try make(home, "Caches/org.demo.Old/\(fixtureCacheFile)")
@@ -172,7 +201,7 @@ private func make(_ home: URL, _ relative: String, age: Int = 50) throws {
         #expect(verified.complete && verified.products.contains("Air2026.2"))
         try make(home, "Caches/JetBrains/Air/cef_cache/data_0")
         func resolve(_ index: AppInventory) -> RuleResolver {
-            RuleResolver.resolve(leftovers: false, discovery: Discovery(), home: home, tmp: home, inventory: index)
+            RuleResolver.resolve(mode: .caches, discovery: Discovery(), home: home, tmp: home, inventory: index)
         }
         let known = resolve(verified)
         let row = try #require(ScanSnapshot.build(rules: known.visible, activity: quiet,
@@ -184,6 +213,11 @@ private func make(_ home: URL, _ relative: String, age: Int = 50) throws {
             #expect(scan.findings.first?.matches.count == 2)
             #expect(scan.entries.first?.block != nil)
             #expect(!EligibilityPolicy.permits(row.rule, among: missing.visible + missing.constraints))
+            let combined = RuleResolver.resolve(mode: .combined, discovery: Discovery(), home: home, tmp: home, inventory: index)
+            let together = ScanSnapshot.build(rules: combined.visible, activity: quiet, constraints: combined.constraints)
+            #expect(together.entries.allSatisfy { !$0.selectable })
+            #expect(together.findings.count == 1)
+            #expect(SelectionState(together).foundBytes == SelectionState(scan).foundBytes)
         }
     }
 }
@@ -195,7 +229,7 @@ func lateAliasOrRunningAirCannotBorrowSelection(_ alias: Bool) throws {
         try make(home, "Caches/" + cache + (alias ? "/\(fixtureCacheFile)" : "/data_0"))
         var index = AppInventory(installed: ["org.active.editor", "com.jetbrains.air"])
         func resolve() -> RuleResolver {
-            RuleResolver.resolve(leftovers: alias, discovery: Discovery(), home: home, tmp: home, inventory: index)
+            RuleResolver.resolve(mode: alias ? .leftovers : .caches, discovery: Discovery(), home: home, tmp: home, inventory: index)
         }
         func scan() -> ScanSnapshot {
             let set = resolve()
@@ -225,7 +259,7 @@ func crossModeAliasesOnlyVeto(_ leftovers: Bool) throws {
         let alias = home.appendingPathComponent(leftovers ? ".cache/uv" : "Library/Application Support/org.demo.Active")
         try FileManager.default.createDirectory(at: alias.deletingLastPathComponent(), withIntermediateDirectories: true)
         func resolve() -> RuleResolver {
-            RuleResolver.resolve(leftovers: leftovers, discovery: Discovery(), home: home, tmp: home, inventory: AppInventory())
+            RuleResolver.resolve(mode: leftovers ? .leftovers : .caches, discovery: Discovery(), home: home, tmp: home, inventory: AppInventory())
         }
         func scan() -> ScanSnapshot {
             let set = resolve()
@@ -278,7 +312,7 @@ func versionAliasAndLostAliasVisibilityBlockDispatch(_ mode: String) throws {
         func resolve() -> RuleResolver {
             let deny = late && !readable
             let discovery = Discovery(permits: { !deny || $0.path != support.path })
-            return RuleResolver.resolve(leftovers: false, discovery: discovery, home: home, tmp: home, inventory: index)
+            return RuleResolver.resolve(mode: .caches, discovery: discovery, home: home, tmp: home, inventory: index)
         }
         let rule = try #require(resolve().visible.first { $0.id.hasSuffix("/Cache_Data") })
         let entry = try Review.inspect(rule, activity: quiet)

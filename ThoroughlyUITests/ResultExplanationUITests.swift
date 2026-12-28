@@ -7,7 +7,7 @@ final class ResultExplanationUITests: FixtureTestCase {
         app.launchArguments = ["--journal", UUID().uuidString, "--catalog"]
         func inspect() {
             launchFixture(app)
-            app.buttons["Scan All Caches"].click()
+            app.buttons["Scan My Mac"].click()
             expand(app, "uv")
             expand(app, "Cached resources")
             app.buttons["Details for uv packages"].click()
@@ -43,7 +43,8 @@ final class ResultExplanationUITests: FixtureTestCase {
         XCTAssertEqual(result.count, 1)
         let annotation = result.firstMatch
         let speech = annotation.label + " " + (annotation.value as? String ?? "")
-        XCTAssertTrue(speech.contains("AI-generated · On this Mac"))
+        XCTAssertTrue(speech.contains("Simulated answer · Example data"))
+        XCTAssertTrue(speech.contains("Type confidence · Unknown"))
         XCTAssertTrue(speech.contains("AI can make mistakes. Check the scan facts."))
         capture("Labeled explanation")
         app.buttons["Dismiss answer"].click()

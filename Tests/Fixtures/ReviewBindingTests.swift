@@ -14,13 +14,16 @@ enum Review {
     @MainActor static var sample: URL?
     @MainActor static var busy: Bool?
     @TaskLocal static var emptyInventory = false
+    @TaskLocal static var partialInventory = false
     @MainActor static func scan(_ request: ScanRequest, using coordinator: ScanCoordinator) async -> ScanSnapshot {
-        if emptyInventory { return RecoveryFixture.inventory(request) }
+        if emptyInventory || partialInventory { return RecoveryFixture.inventory(request, partial: partialInventory) }
         if let busy { return RecoveryFixture.preview(request, busy: busy) }
         if let sample, let result = try? RecoveryFixture.accessInventory(request, generated: sample) { return result }
         return RecoveryFixture.websiteInventory(request)
     }
-    static func moveToTrash(_ entries: [Entry]) throws -> Receipt {
+    static func withExclusionChange(_ update: () throws -> Void) throws { try update() }
+
+    static func moveToTrash(_ entries: [Entry], exclusions: ReviewExclusions) throws -> Receipt {
         if entries.count == 1, entries.first?.independent == true {
             return RecoveryFixture.scopedReceipt(entries, moved: true, saveFailed: true)
         }
@@ -48,6 +51,162 @@ enum Review {
 
 @MainActor
 final class ReviewBindingTests: XCTestCase {
+    func testRemovingAnExclusionInAnotherCopyCannotReviveAnApproval() async throws {
+        let domain = "local.thoroughly.settings." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let first = ReviewModel(preferences: defaults)
+        let other = ReviewModel(preferences: try XCTUnwrap(UserDefaults(suiteName: domain)))
+        first.start()
+        other.start()
+        try await idle(first)
+        try await idle(other)
+        let row = try XCTUnwrap(first.selection?.visible.first(where: \.selectable))
+        first.toggle(row)
+        first.review()
+        let plan = try XCTUnwrap(first.plan)
+        let rule = ResultExclusion(.app, row.appName)
+        other.exclusionDraft = rule
+        other.saveExclusion(rule)
+        other.removeExclusion(rule)
+        XCTAssertTrue(other.resultExclusions.isEmpty)
+        first.confirm(plan.id)
+        XCTAssertTrue(first.idle)
+        XCTAssertNil(first.selection)
+        XCTAssertFalse(first.reviewing)
+    }
+
+    func testOtherCopyInvalidatesApprovalAndCannotBeOverwritten() async throws {
+        let domain = "local.thoroughly.settings." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let first = ReviewModel(preferences: defaults)
+        let other = ReviewModel(preferences: try XCTUnwrap(UserDefaults(suiteName: domain)))
+        let stale = ReviewModel(preferences: defaults)
+        first.start()
+        other.start()
+        try await idle(first)
+        try await idle(other)
+        let row = try XCTUnwrap(first.selection?.visible.first(where: \.selectable))
+        first.toggle(row)
+        first.review()
+        let plan = try XCTUnwrap(first.plan)
+        let rule = ResultExclusion(.app, row.appName)
+        other.exclusionDraft = rule
+        other.saveExclusion(rule)
+        first.confirm(plan.id)
+        XCTAssertNil(first.selection)
+        XCTAssertTrue(first.idle)
+        XCTAssertFalse(first.reviewing)
+        stale.exclude(.npm, enabled: true)
+        XCTAssertEqual(stale.resultExclusions, [rule])
+        XCTAssertTrue(stale.exclusions.isEmpty)
+        first.start()
+        try await idle(first)
+        XCTAssertEqual(first.selection?.excludedCount, 4)
+        XCTAssertFalse(first.mayReview)
+    }
+
+    func testExclusionsInvalidateApprovalPersistAndReverseOnlyOnFreshScan() async throws {
+        let domain = "local.thoroughly.settings." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let model = ReviewModel(preferences: defaults)
+        let rule = ResultExclusion(.path, "*/Images/*.webp")
+        model.start()
+        try await idle(model)
+        let row = try XCTUnwrap(model.selection?.preview(rule).first)
+        model.toggle(row)
+        model.review()
+        let plan = try XCTUnwrap(model.plan)
+        model.clear()
+        model.selectAll()
+        XCTAssertEqual(model.plan?.id, plan.id)
+        XCTAssertEqual(model.selection?.selected, [row.id])
+        model.exclusionDraft = rule
+        model.saveExclusion(rule)
+        XCTAssertTrue(model.resultExclusions.isEmpty)
+        model.cancel()
+        model.saveExclusion(rule)
+        XCTAssertTrue(model.resultExclusions.isEmpty)
+        model.clear()
+        model.saveExclusion(rule)
+        XCTAssertNil(model.selection)
+        model.confirm(plan.id)
+        XCTAssertTrue(model.idle)
+        let next = ReviewModel(preferences: defaults)
+        next.start()
+        try await idle(next)
+        XCTAssertEqual(next.selection?.excludedCount, 1)
+        next.filter = .excluded
+        XCTAssertEqual(next.selection?.visible.map(\.id), [row.id])
+        next.toggle(row)
+        XCTAssertFalse(next.mayReview)
+        next.removeExclusion(rule)
+        XCTAssertNil(next.selection)
+        next.start()
+        try await idle(next)
+        XCTAssertEqual(next.selection?.excludedCount, 0)
+        XCTAssertFalse(next.mayReview)
+        XCTAssertTrue(ReviewModel(preferences: defaults).resultExclusions.isEmpty)
+        defaults.set(Data([0]), forKey: "resultExclusions")
+        let invalid = ReviewModel(preferences: defaults)
+        invalid.start()
+        XCTAssertTrue(invalid.invalidExclusions && invalid.idle)
+        XCTAssertNil(invalid.selection)
+        invalid.resetInvalidExclusions()
+        XCTAssertFalse(ReviewModel(preferences: defaults).invalidExclusions)
+    }
+
+    func testRecordedChordsRoundTripAndYieldToSearch() {
+        let model = ReviewModel()
+        for action in ReviewHotkey.allCases {
+            let standard = model.shortcut(action)
+            XCTAssertEqual(standard.map { ReviewHotkey.chord($0.key, $0.modifiers) }, action.standard)
+        }
+        let chord = ReviewHotkey.chord("c", [.control, .option, .shift])
+        XCTAssertEqual(chord, "⌃⌥⇧C")
+        model.hotkeys[.type] = chord
+        XCTAssertEqual(model.shortcut(.type), KeyboardShortcut("c", modifiers: [.control, .option, .shift]))
+        model.hotkeys[.rescan] = "⌃⇧A"
+        model.showingSearch = true
+        XCTAssertNil(model.shortcut(.rescan))
+        XCTAssertNil(model.shortcut(.selectAll))
+        XCTAssertNil(model.shortcut(.type))
+        XCTAssertNotNil(model.shortcut(.clearFilters))
+        model.hotkeys[.clearFilters] = "⌘7"
+        XCTAssertEqual(model.shortcut(.clearFilters), KeyboardShortcut("7", modifiers: .command))
+        model.hotkeys[.clearFilters] = "⌃⇧E"
+        XCTAssertNil(model.shortcut(.clearFilters))
+        model.showingSearch = false
+        XCTAssertEqual(model.shortcut(.rescan), KeyboardShortcut("a", modifiers: [.control, .shift]))
+        for key in ["⌘Q", "⌘X", "⌘W", "⌘Z", "⌘A", "W", "⇧Q", "⌘⌘A"] {
+            XCTAssertFalse(ReviewHotkey.rescan.accepts(key))
+        }
+    }
+
+    func testHotkeysRejectConflictsPersistAndReset() throws {
+        let domain = "local.thoroughly.hotkeys." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let model = ReviewModel(preferences: defaults)
+        model.hotkeys[.type] = "⌘1"
+        model.hotkeys[.selectAll] = "⌘Q"
+        XCTAssertTrue(model.hotkeys.overrides.isEmpty)
+        model.hotkeys[.type] = "⌘6"
+        model.hotkeys[.selectAll] = "⌥⌘9"
+        model.hotkeys[.clear] = ""
+        let reopened = ReviewModel(preferences: defaults)
+        XCTAssertEqual(reopened.hotkeys, model.hotkeys)
+        XCTAssertEqual(reopened.hotkeys.shortcut(.type), KeyboardShortcut("6"))
+        XCTAssertEqual(reopened.hotkeys.shortcut(.selectAll), KeyboardShortcut("9", modifiers: [.command, .option]))
+        XCTAssertNil(reopened.hotkeys.shortcut(.clear))
+        reopened.hotkeys = ReviewHotkeys()
+        XCTAssertEqual(ReviewModel(preferences: defaults).hotkeys, ReviewHotkeys())
+        defaults.set(["primary": "⌘1"], forKey: "reviewHotkeys")
+        XCTAssertEqual(ReviewModel(preferences: defaults).hotkeys, ReviewHotkeys())
+    }
+
     func testSettingsPersistWithoutTransferringSelectionOrConfirmation() async throws {
         let domain = "local.thoroughly.settings." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
@@ -126,6 +285,50 @@ final class ReviewBindingTests: XCTestCase {
         model.dismissReceipt(record)
         XCTAssertNil(model.receipt)
         XCTAssertNil(model.journalError)
+    }
+
+    func testLocationRepairKeepsKnownLocationsAndSavedPatterns() throws {
+        let domain = "local.thoroughly.settings." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let rules = [ResultExclusion(.filename, "*.webp")]
+        defaults.set(try JSONEncoder().encode(rules), forKey: "resultExclusions")
+        defaults.set([ScanLocation.npm.rawValue, "unknown"], forKey: "excludedScanLocations")
+        let model = ReviewModel(preferences: defaults)
+        model.start()
+        XCTAssertTrue(model.invalidExclusions && model.idle)
+        XCTAssertNil(model.selection)
+        model.resetInvalidExclusions()
+        let saved = ReviewModel(preferences: defaults)
+        XCTAssertFalse(saved.invalidExclusions)
+        XCTAssertEqual(saved.resultExclusions, rules)
+        XCTAssertEqual(saved.exclusions, [.npm])
+
+        defaults.set(ScanLocation.npm.rawValue, forKey: "excludedScanLocations")
+        let repaired = try DashboardSession().resetExclusions(ReviewExclusions(defaults), in: defaults)
+        XCTAssertEqual(repaired.locations, [.npm])
+        XCTAssertEqual(repaired.rules, rules)
+        XCTAssertEqual(defaults.stringArray(forKey: "excludedScanLocations"), [ScanLocation.npm.rawValue])
+    }
+
+    func testRollbackResetsOnlyUnreadableExclusionsAndPreservesFixedLocations() throws {
+        let domain = "local.thoroughly.settings." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+        defaults.set([ScanLocation.npm.rawValue], forKey: "excludedScanLocations")
+        defaults.set(Data([0]), forKey: "resultExclusions")
+        let invalid = ReviewExclusions(defaults)
+        XCTAssertNil(invalid.rules)
+        let session = DashboardSession()
+        session.journalMessage = "blocked"
+        XCTAssertThrowsError(try session.resetExclusions(invalid, in: defaults))
+        session.journalMessage = ""
+        let saved = try session.resetExclusions(invalid, in: defaults)
+        XCTAssertEqual(saved.locations, [.npm])
+        XCTAssertEqual(saved.rules, [])
+        XCTAssertEqual(saved, ReviewExclusions(defaults))
+        XCTAssertThrowsError(try session.resetExclusions(invalid, in: defaults))
+        XCTAssertThrowsError(try session.resetExclusions(saved, in: defaults))
     }
 
     func testRollbackRetainsWorkerAndDestinationWhenWindowIsRecreated() async throws {
@@ -503,6 +706,34 @@ final class PluginBindingTests: XCTestCase {
         XCTAssertNil(model.selection)
     }
 
+    func testUnfinishedDraftRoundTripAndAppReselection() throws {
+        let draft = PluginDraft(.draft())
+        let original = draft.document
+        try draft.switchMode()
+        XCTAssertTrue(draft.advanced)
+        try draft.switchMode()
+        XCTAssertEqual(draft.document, original)
+        let first = (URL(filePath: "/Example/First.app"), "com.example.first")
+        let second = (URL(filePath: "/Example/Second.app"), "com.example.second")
+        try draft.choose(first)
+        try draft.choose(nil)
+        XCTAssertEqual(draft.app, first.0)
+        try draft.choose(second)
+        XCTAssertEqual(draft.document.application.bundleID, second.1)
+        XCTAssertEqual(draft.document.name, "Second")
+        draft.document.name = "Custom"
+        try draft.choose(first)
+        XCTAssertEqual(draft.document.name, "Custom")
+        try draft.switchMode()
+        draft.yaml = try TemplateCodec.encode(.draft(example: true))
+        try draft.switchMode()
+        XCTAssertNil(draft.app)
+        XCTAssertThrowsError(try draft.choose(first))
+        let imported = PluginDraft(.draft(example: true))
+        XCTAssertThrowsError(try imported.choose(second))
+        XCTAssertNil(imported.app)
+    }
+
     func testInvalidYAMLRemainsEditableWithoutChangingForm() throws {
         let initial = PluginDocument.draft(example: true)
         let draft = PluginDraft(initial)
@@ -526,7 +757,7 @@ extension PluginBindingTests {
         XCTAssertFalse(initial.readOnly)
         let draft = PluginDraft(.draft(example: true))
         manager.draft = draft
-        try draft.choose()
+        try draft.choose(PluginHost.chooseApp())
         let app = try XCTUnwrap(draft.app)
         try draft.switchMode()
         try draft.switchMode()

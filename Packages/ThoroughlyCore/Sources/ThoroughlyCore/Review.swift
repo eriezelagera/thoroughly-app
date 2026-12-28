@@ -7,7 +7,9 @@ public struct Entry: Identifiable, Sendable {
     public let bytes: Int64
     public let files: Int
     public let modified: Date?
-    public let block: String?
+    public internal(set) var block: String?
+    public internal(set) var isExcluded = false
+    var subdirectories = [String]()
     public internal(set) var accessState: AccessDecision? = nil
     public internal(set) var inspectionTarget: InspectionTarget? = nil
     var pluginToken: Data?
@@ -54,7 +56,7 @@ public enum Review {
             var pinned = request
             pinned.pluginToken = state.token
             let snapshot = inventory(pinned, activity: try? Activity.current()) { discovery in
-                let base = RuleResolver.resolve(leftovers: request.leftovers, discovery: discovery)
+                let base = RuleResolver.resolve(mode: request.mode, discovery: discovery)
                 do {
                     return try state.applying(to: base, request: pinned, home: store.home, discovery: discovery)
                 } catch {
@@ -71,7 +73,7 @@ public enum Review {
                           resolve: (Discovery) -> RuleResolver) -> ScanSnapshot {
         if Task.isCancelled { return ScanSnapshot(request, .cancelled) }
         if let target = request.inspection {
-            guard let scope = target.scope, scope.leftovers == request.leftovers,
+            guard let scope = target.scope, scope.mode == request.mode,
                   scope.dropped == request.dropped, target.readable,
                   scope.boundaries.permits(scope.rule) else { return ScanSnapshot(request, .failed(.denied)) }
             // Never rediscover the catalog or re-open the dropped app on a folder grant.
@@ -120,6 +122,7 @@ public enum Review {
                                               cooldown: cooldown, conflict: conflict, incomplete: incomplete)
         var entry = Entry(rule: rule, bytes: tree.bytes, files: tree.files, modified: newest,
                           block: status.reason, fingerprint: tree.fingerprint, chain: tree.chain)
+        entry.subdirectories = tree.subdirectories
         entry.accessState = AccessDecision.reasons(protected: tree.restricted || conflict,
                                                    active: activity?.reason(rule) != nil,
                                                    denied: denied).first
@@ -133,7 +136,15 @@ public enum Review {
               fresh.bytes == entry.bytes, fresh.files == entry.files else { throw Check.changed }
     }
 
-    public static func moveToTrash(_ rows: [Entry]) throws -> Receipt {
+    /// Serialize preference edits against a batch in another running copy. Never alter its receipt.
+    public static func withExclusionChange(_ update: () throws -> Void) throws {
+        try MoveJournal.local.withLock { store in
+            guard try store.read() == nil else { throw Check.journal }
+            try update()
+        }
+    }
+
+    public static func moveToTrash(_ rows: [Entry], exclusions: ReviewExclusions) throws -> Receipt {
         let store = PluginStore.local
         return try store.withPolicy { state, underPolicy in
             do {
@@ -142,12 +153,13 @@ public enum Review {
             return try withoutActuallyEscaping(underPolicy) { dispatch in
                 try TrashCoordinator(journal: .local, rules: { rule in
                     let discovery = Discovery()
-                    let base = RuleResolver.resolve(leftovers: rule.finding != nil, discovery: discovery)
+                    let base = RuleResolver.resolve(mode: rule.finding == nil ? .caches : .leftovers, discovery: discovery)
                     guard let set = try? state.applying(to: base, request: ScanRequest(), home: store.home,
                                                        discovery: discovery, dispatch: true),
                           set.visible.contains(rule), !discovery.gaps.contains(.budget) else { return [] }
                     return set.visible + set.constraints
-                }, activity: Activity.current, withCurrentPolicy: dispatch, move: trash).run(rows)
+                }, activity: Activity.current, beforeFinalCheck: { try exclusions.requireCurrent(in: .standard) },
+                   withCurrentPolicy: dispatch, move: trash).run(rows)
             }
         }
     }

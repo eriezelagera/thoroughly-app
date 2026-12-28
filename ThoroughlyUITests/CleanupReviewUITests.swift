@@ -1,11 +1,388 @@
 import XCTest
 
 final class CleanupReviewUITests: FixtureTestCase {
+    private func searchForHeader(_ app: XCUIApplication, keyboard: Bool = true) {
+        let field = app.searchFields["Search"]
+        if keyboard { app.typeKey("f", modifierFlags: .command) }
+        else { field.click() }
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        app.typeText("header")
+        XCTAssertEqual(field.value as? String, "header")
+    }
+
+    private func capture(_ app: XCUIApplication, _ name: String) {
+        let image = XCTAttachment(screenshot: app.windows["review"].firstMatch.screenshot())
+        image.name = name
+        image.lifetime = .keepAlways
+        add(image)
+    }
+
+    func testPreviewAppFolderAndPatternsWithoutChangingResults() throws {
+        let app = try fixture()
+        app.launchArguments = ["--journal", UUID().uuidString, "--safari"]
+        launchFixture(app)
+        app.buttons["Scan My Mac"].click()
+        app.staticTexts["Safari"].firstMatch.rightClick()
+        app.menuItems["Exclude App Group…"].click()
+        XCTAssertTrue(app.staticTexts["Results affected in this scan (4)"].waitForExistence(timeout: 4))
+        capture(app, "App exclusion")
+        app.buttons["Cancel"].click()
+        expandImages(app)
+        app.staticTexts["Images"].firstMatch.rightClick()
+        app.menuItems["Exclude Folder…"].click()
+        XCTAssertTrue(app.staticTexts["Results affected in this scan (3)"].waitForExistence(timeout: 4))
+        app.typeKey(.escape, modifierFlags: [])
+        app.buttons["New Exclusion…"].click()
+        let pattern = app.textFields["exclusion.pattern"]
+        XCTAssertTrue(pattern.waitForExistence(timeout: 3))
+        pattern.click()
+        pattern.typeText("*.webp")
+        XCTAssertTrue(app.staticTexts["Results affected in this scan (1)"].waitForExistence(timeout: 4))
+        app.radioButtons["Full path"].click()
+        pattern.click()
+        pattern.typeKey("a", modifierFlags: .command)
+        pattern.typeText("*/Images/*")
+        XCTAssertTrue(app.staticTexts["Results affected in this scan (3)"].waitForExistence(timeout: 4))
+        capture(app, "Path preview")
+        app.buttons["Cancel"].click()
+        XCTAssertFalse(app.buttons["Previous Filter"].exists)
+        XCTAssertFalse(app.buttons["Next Filter"].exists)
+        XCTAssertTrue(app.staticTexts["Safari"].firstMatch.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Review…"].isEnabled)
+    }
+
+    func testLockedObservationHasAnEnabledGetInfoButton() throws {
+        let app = try fixture()
+        app.launchArguments = ["--journal", UUID().uuidString, "--observation"]
+        launchFixture(app)
+        app.buttons["Scan My Mac"].click()
+        expand(app, "Studio")
+        expand(app, "Previews")
+        expand(app, "Images")
+        let info = app.buttons["Get Info for preview.webp"]
+        XCTAssertTrue(info.isEnabled)
+        info.click()
+        XCTAssertTrue(app.staticTexts["/Example/Studio/Images/preview.webp"].waitForExistence(timeout: 3))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(app.sheets.firstMatch.waitForNonExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Review…"].isEnabled)
+    }
+
+    func testSaveExclusionAndRemoveInSettings() throws {
+        let app = try fixture()
+        app.launchArguments = ["--journal", UUID().uuidString, "--safari"]
+        launchFixture(app)
+        app.buttons["Scan My Mac"].click()
+        app.staticTexts["Safari"].firstMatch.rightClick()
+        app.menuItems["Exclude App Group…"].click()
+        app.buttons["Save Exclusion"].click()
+        XCTAssertTrue(app.buttons["Scan My Mac"].waitForExistence(timeout: 4))
+        app.terminate()
+        launchFixture(app)
+        app.buttons["Scan My Mac"].click()
+        XCTAssertFalse(app.staticTexts["Safari"].firstMatch.exists)
+        app.links["4 excluded"].click()
+        XCTAssertTrue(app.staticTexts["Safari"].firstMatch.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.checkBoxes["Select visible items in Safari"].isEnabled)
+        capture(app, "Excluded")
+        app.typeKey(",", modifierFlags: .command)
+        // macOS restores the last Settings tab across launches.
+        app.buttons["General"].click()
+        app.buttons["settings.exclusions"].click()
+        app.buttons["Remove exclusion for Safari"].click()
+        XCTAssertTrue(app.buttons["Scan My Mac"].waitForExistence(timeout: 4))
+        app.typeKey("w", modifierFlags: .command)
+        app.buttons["Scan My Mac"].click()
+        XCTAssertTrue(app.checkBoxes["Select visible items in Safari"].isEnabled)
+        XCTAssertFalse(app.buttons["Review…"].isEnabled)
+    }
+
+    func testSimulatedWebsiteExplanationAndProtectedCookies() throws {
+        let app = try fixture()
+        app.launchArguments = ["--journal", UUID().uuidString, "--safari"]
+        launchFixture(app)
+        app.buttons["Scan My Mac"].click()
+        expandImages(app)
+        app.buttons["Get Info for header-background.webp"].click()
+        XCTAssertTrue(app.staticTexts["Simulated Safari example"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Explain this result"].exists)
+        app.links["About on-device AI"].click()
+        app.buttons["Enable On-Device AI"].click()
+        func answer() -> String {
+            app.buttons["Explain this result"].click()
+            let annotation = app.descendants(matching: .any)["insight.annotation"]
+            XCTAssertTrue(annotation.waitForExistence(timeout: 6))
+            return annotation.label + " " + (annotation.value as? String ?? "")
+        }
+        let web = answer()
+        XCTAssertTrue(web.contains("Simulated answer"))
+        XCTAssertTrue(web.contains("website images"))
+        XCTAssertTrue(web.contains("download again"))
+        app.buttons["Done"].click()
+        expand(app, "Cookies and Site Data")
+        app.buttons["Details for Safari • Cookies"].click()
+        XCTAssertTrue(answer().contains("uncertain"))
+        app.buttons["Done"].click()
+        XCTAssertFalse(app.buttons["Review…"].isEnabled)
+    }
+
+    func testGroupAndFolderInfoLeaveSelectionAlone() throws {
+        let app = try fixture()
+        app.launchArguments = ["--journal", UUID().uuidString, "--safari"]
+        launchFixture(app)
+        app.buttons["Scan My Mac"].click()
+        app.buttons["Summary for Safari"].click()
+        XCTAssertTrue(app.staticTexts["162 MB"].firstMatch.waitForExistence(timeout: 3))
+        capture(app, "Summary")
+        XCTAssertTrue(app.staticTexts["File matches"].exists)
+        XCTAssertTrue(app.staticTexts["Keeps sign-ins."].exists)
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(app.staticTexts["File matches"].waitForNonExistence(timeout: 3))
+        selectImages(app)
+        XCTAssertFalse(app.buttons["Details for header-background.webp"].exists)
+        app.buttons["Summary for Images"].click()
+        XCTAssertTrue(app.staticTexts["File matches"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.staticTexts["Keeps sign-ins."].exists)
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(app.staticTexts["2 files selected · 104 MB"].exists)
+        app.buttons["Get Info for header-background.webp"].rightClick()
+        app.menuItems["Get Info"].click()
+        XCTAssertTrue(app.staticTexts["/Example/Safari/Website Cache/Images/header-background.webp"].waitForExistence(timeout: 3))
+        app.buttons["Done"].click()
+        capture(app, "Results")
+        let field = app.searchFields["Search"]
+        let plugins = app.buttons["Cleaning Plugins"]
+        let group = app.radioButtons["By Type"]
+        let center = group.frame.midX
+        let compact = field.frame
+        let gap = compact.minX - plugins.frame.maxX
+        XCTAssertLessThan(compact.width, 60)
+        XCTAssertGreaterThan(gap, 0)
+        if #available(macOS 26, *) {
+            XCTAssertLessThan(gap, 20)
+            XCTAssertEqual(center, app.windows["review"].firstMatch.frame.midX, accuracy: 5)
+        }
+        searchForHeader(app, keyboard: false)
+        XCTAssertTrue(app.staticTexts["1 selected target hidden"].waitForExistence(timeout: 3))
+        capture(app, "Search")
+        XCTAssertTrue(app.buttons["Home"].isHittable)
+        XCTAssertTrue(app.radioButtons["By App"].isHittable)
+        XCTAssertTrue(plugins.isHittable)
+        XCTAssertGreaterThan(field.frame.width, compact.width + 100)
+        XCTAssertEqual(field.frame.maxX, compact.maxX, accuracy: 3)
+        XCTAssertEqual(group.frame.midX, center, accuracy: 3)
+        XCTAssertLessThan(plugins.frame.maxX, field.frame.minX)
+        if #available(macOS 26, *) {
+            XCTAssertEqual(field.frame.minX - plugins.frame.maxX, gap, accuracy: 3)
+        }
+        app.buttons["Summary for Safari"].click()
+        XCTAssertTrue(app.staticTexts["File matches"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.staticTexts["Keeps sign-ins."].exists)
+    }
+
+    func testCustomHotkeysAndRestore() throws {
+        let app = try fixture()
+        app.launchArguments = ["--journal", UUID().uuidString, "--combined"]
+        func settings() {
+            app.typeKey(",", modifierFlags: .command)
+            let tab = app.buttons["Hotkeys"].firstMatch
+            XCTAssertTrue(tab.waitForExistence(timeout: 4))
+            tab.click()
+        }
+        launchFixture(app)
+        settings()
+        let all = app.buttons["hotkey.selectAll"]
+        XCTAssertTrue(all.waitForExistence(timeout: 3))
+        XCTAssertEqual(all.value as? String, "⌘A")
+        all.click()
+        app.typeKey("1", modifierFlags: .command)
+        XCTAssertTrue(app.staticTexts["Shortcut already in use."].waitForExistence(timeout: 3))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertEqual(all.value as? String, "⌘A")
+        app.buttons["hotkey.clear.selectAll"].click()
+        XCTAssertEqual(all.value as? String, "Record Shortcut")
+        all.click()
+        app.typeKey("7", modifierFlags: .command)
+        XCTAssertEqual(all.value as? String, "⌘7")
+        let shot = XCTAttachment(screenshot: app.windows.containing(.button, identifier: "hotkey.selectAll").firstMatch.screenshot())
+        shot.name = "Hotkeys"
+        shot.lifetime = .keepAlways
+        add(shot)
+        app.typeKey("w", modifierFlags: .command)
+        app.terminate()
+        launchFixture(app)
+        app.buttons["Scan My Mac"].click()
+        let empty = app.staticTexts["Nothing selected"]
+        XCTAssertTrue(empty.waitForExistence(timeout: 3))
+        app.typeKey("a", modifierFlags: .command)
+        XCTAssertTrue(empty.exists)
+        app.typeKey("7", modifierFlags: .command)
+        XCTAssertTrue(empty.waitForNonExistence(timeout: 3))
+        settings()
+        app.buttons["Restore Defaults"].click()
+        app.typeKey("w", modifierFlags: .command)
+        app.links["Clear"].click()
+        app.typeKey("7", modifierFlags: .command)
+        XCTAssertTrue(empty.exists)
+        app.typeKey("a", modifierFlags: .command)
+        XCTAssertTrue(empty.waitForNonExistence(timeout: 3))
+    }
+
+    func testRecorderFocusAndTextEditing() throws {
+        let app = try fixture()
+        app.launchArguments = ["--journal", UUID().uuidString, "--combined"]
+        launchFixture(app)
+        app.buttons["Scan My Mac"].click()
+        app.links["Select All"].click()
+        app.typeKey(",", modifierFlags: .command)
+        app.buttons["Hotkeys"].click()
+        let type = app.buttons["hotkey.type"]
+        let rescan = app.buttons["hotkey.rescan"]
+        type.click()
+        app.typeKey("b", modifierFlags: [])
+        XCTAssertTrue(app.staticTexts["Use a different shortcut with ⌘ or ⌃."].waitForExistence(timeout: 3))
+        app.buttons["General"].click()
+        app.buttons["Hotkeys"].click()
+        XCTAssertEqual(type.value as? String, "⌘2")
+        type.click()
+        rescan.click()
+        app.typeKey("a", modifierFlags: [.control, .shift])
+        XCTAssertEqual(rescan.value as? String, "⌃⇧A")
+        type.click()
+        app.typeKey("k", modifierFlags: [.control, .option, .shift])
+        let shot = XCTAttachment(screenshot: app.windows.containing(.button, identifier: "hotkey.type").firstMatch.screenshot())
+        shot.name = "Recorded"
+        shot.lifetime = .keepAlways
+        add(shot)
+        XCTAssertEqual(type.value as? String, "⌃⌥⇧K")
+        app.buttons["hotkey.clearFilters"].click()
+        app.typeKey("7", modifierFlags: .command)
+        XCTAssertEqual(app.buttons["hotkey.clearFilters"].value as? String, "⌘7")
+        app.typeKey("w", modifierFlags: .command)
+        app.typeKey("k", modifierFlags: [.control, .option, .shift])
+        XCTAssertEqual(app.radioButtons["By Type"].value as? Int, 1)
+        app.popUpButtons["review.filter"].click()
+        app.menuItems["Locked"].click()
+        let hidden = app.staticTexts["2 selected targets hidden"]
+        XCTAssertTrue(hidden.waitForExistence(timeout: 3))
+        let field = app.searchFields["Search"]
+        field.click()
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        field.typeText("preview")
+        XCTAssertEqual(field.value as? String, "preview")
+        app.typeKey("a", modifierFlags: [.control, .shift])
+        XCTAssertEqual(field.value as? String, "preview")
+        app.typeKey("7", modifierFlags: .command)
+        XCTAssertTrue(hidden.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["2 files selected · 8 kB"].exists)
+    }
+
+    func testReviewKeyboardShortcuts() throws {
+        let app = try fixture()
+        app.launchArguments = ["--journal", UUID().uuidString, "--combined"]
+        launchFixture(app)
+        app.typeKey(.return, modifierFlags: .command)
+        let all = app.links["Select All"]
+        XCTAssertTrue(all.waitForExistence(timeout: 5))
+        for (key, title) in [("2", "By Type"), ("3", "By Location"), ("1", "By App")] {
+            app.typeKey(key, modifierFlags: .command)
+            XCTAssertEqual(app.radioButtons[title].value as? Int, 1)
+        }
+        let empty = app.staticTexts["Nothing selected"]
+        app.typeKey("a", modifierFlags: .command)
+        let selected = app.staticTexts["2 files selected · 8 kB"]
+        XCTAssertTrue(selected.waitForExistence(timeout: 3))
+        app.typeKey("a", modifierFlags: .command)
+        XCTAssertTrue(selected.exists)
+        capture(app, "Selected results")
+        app.typeKey(.return, modifierFlags: .command)
+        let review = app.staticTexts["Review Selection"]
+        XCTAssertTrue(review.waitForExistence(timeout: 3))
+        app.typeKey(.return, modifierFlags: .command)
+        XCTAssertTrue(review.exists)
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(review.waitForNonExistence(timeout: 3))
+        app.typeKey("a", modifierFlags: [.command, .shift])
+        XCTAssertTrue(empty.waitForExistence(timeout: 3))
+        app.typeKey("f", modifierFlags: .command)
+        app.typeText("Preview")
+        app.typeKey("a", modifierFlags: .command)
+        app.typeText("Old")
+        XCTAssertEqual(app.searchFields["Search"].value as? String, "Old")
+        XCTAssertTrue(empty.exists)
+        all.click()
+        XCTAssertTrue(app.staticTexts["1 file selected · 4 kB"].waitForExistence(timeout: 3))
+        app.typeKey("f", modifierFlags: [.command, .shift])
+        XCTAssertTrue(app.buttons["Summary for Preview"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["1 file selected · 4 kB"].exists)
+        all.click()
+        XCTAssertTrue(selected.waitForExistence(timeout: 3))
+        app.links["Clear"].click()
+        XCTAssertTrue(empty.exists)
+    }
+
+    func testDisclosureMovesFollowingSectionWithoutChangingSelection() throws {
+        let app = try fixture()
+        app.launchArguments = ["--journal", UUID().uuidString, "--combined"]
+        launchFixture(app)
+        app.buttons["Scan My Mac"].click()
+        app.links["Select All"].click()
+        let selected = app.staticTexts["2 files selected · 8 kB"]
+        XCTAssertTrue(selected.waitForExistence(timeout: 3))
+        let caches = app.staticTexts["Caches"].firstMatch
+        let leftovers = app.staticTexts["App Leftovers"].firstMatch
+        let top = caches.frame.minY
+        let initial = leftovers.frame.minY
+
+        expand(app, "Preview")
+        let category = app.staticTexts["Tests"].firstMatch
+        XCTAssertTrue(category.waitForExistence(timeout: 3))
+        XCTAssertGreaterThan(leftovers.frame.minY, initial)
+        caches.doubleClick()
+        XCTAssertTrue(category.waitForNonExistence(timeout: 3))
+        XCTAssertLessThan(leftovers.frame.minY, initial)
+        XCTAssertEqual(caches.frame.minY, top, accuracy: 1)
+        XCTAssertTrue(selected.exists)
+
+        caches.doubleClick()
+        XCTAssertTrue(category.waitForExistence(timeout: 3))
+        app.staticTexts["Preview"].firstMatch.doubleClick()
+        XCTAssertTrue(category.waitForNonExistence(timeout: 3))
+        XCTAssertEqual(leftovers.frame.minY, initial, accuracy: 1)
+        XCTAssertEqual(caches.frame.minY, top, accuracy: 1)
+        XCTAssertTrue(selected.exists)
+    }
+
+    func testDoubleClickDisclosesWithoutSelecting() throws {
+        let app = try fixture()
+        app.launchArguments = ["--journal", UUID().uuidString, "--safari"]
+        launchFixture(app)
+        app.buttons["Scan My Mac"].click()
+        let labels = ["Caches", "Safari", "Website Cache", "Images"]
+        let safari = app.staticTexts["Safari"].firstMatch
+        XCTAssertTrue(safari.waitForExistence(timeout: 5))
+        app.staticTexts["Caches"].firstMatch.doubleClick()
+        XCTAssertTrue(safari.waitForNonExistence(timeout: 3))
+        for label in labels {
+            let row = app.staticTexts[label].firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 3), label)
+            row.doubleClick()
+        }
+        let child = app.buttons["Get Info for header-background.webp"]
+        XCTAssertTrue(child.waitForExistence(timeout: 3))
+        for label in labels.reversed() {
+            app.staticTexts[label].firstMatch.doubleClick()
+            XCTAssertTrue(child.waitForNonExistence(timeout: 3))
+        }
+        XCTAssertFalse(safari.exists)
+        XCTAssertTrue(app.staticTexts["Nothing selected"].exists)
+    }
+
     func testFilterPreservesSelectionAndHomeResetsReview() throws {
         let app = try fixture()
         app.launchArguments = ["--journal", UUID().uuidString, "--safari"]
         launchFixture(app)
-        app.buttons["Scan All Caches"].click()
+        app.buttons["Scan My Mac"].click()
         selectImages(app)
         app.radioButtons["By Location"].click()
         let filter = app.popUpButtons["review.filter"]
@@ -17,18 +394,25 @@ final class CleanupReviewUITests: FixtureTestCase {
         app.menuItems["Selected"].click()
         XCTAssertFalse(app.staticTexts["2 selected targets hidden"].exists)
         XCTAssertTrue(app.staticTexts["2 files selected · 104 MB"].exists)
-        app.typeKey("f", modifierFlags: .command)
-        app.typeText("header")
+        searchForHeader(app)
         let hidden = app.staticTexts["1 selected target hidden"]
         XCTAssertTrue(hidden.waitForExistence(timeout: 3))
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(hidden.waitForNonExistence(timeout: 3))
-        XCTAssertEqual(app.searchFields["Search"].value as? String, "")
+        let search = app.searchFields["Search"]
+        XCTAssertLessThan(search.frame.width, 60)
+        if #available(macOS 26, *) {
+            XCTAssertLessThan(search.frame.minX - app.buttons["Cleaning Plugins"].frame.maxX, 20)
+        }
         XCTAssertTrue(app.staticTexts["2 files selected · 104 MB"].exists)
+        searchForHeader(app)
         app.buttons["Home"].click()
-        XCTAssertTrue(app.buttons["Scan All Caches"].waitForExistence(timeout: 5))
-        app.buttons["Scan All Caches"].click()
+        XCTAssertTrue(app.buttons["Scan My Mac"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Home"].exists)
+        XCTAssertFalse(search.exists)
+        app.buttons["Scan My Mac"].click()
         XCTAssertTrue(app.staticTexts["Nothing selected"].waitForExistence(timeout: 5))
+        XCTAssertLessThan(search.frame.width, 60)
         XCTAssertFalse(app.buttons["Review…"].isEnabled)
     }
 
@@ -36,7 +420,7 @@ final class CleanupReviewUITests: FixtureTestCase {
         let app = try fixture()
         app.launchArguments = ["--journal", UUID().uuidString, "--safari"]
         launchFixture(app)
-        app.buttons["Scan All Caches"].click()
+        app.buttons["Scan My Mac"].click()
         selectImages(app)
         app.radioButtons["By Type"].click()
         app.radioButtons["By App"].click()
@@ -67,11 +451,10 @@ final class CleanupReviewUITests: FixtureTestCase {
         let app = try fixture()
         app.launchArguments = ["--journal", UUID().uuidString, "--safari"]
         launchFixture(app)
-        app.buttons["Scan All Caches"].click()
+        app.buttons["Scan My Mac"].click()
         selectImages(app)
         app.radioButtons["By Type"].click()
-        app.typeKey("f", modifierFlags: .command)
-        app.typeText("header")
+        searchForHeader(app)
         let hidden = app.staticTexts["1 selected target hidden"]
         XCTAssertTrue(hidden.waitForExistence(timeout: 3))
         app.buttons["Review…"].click()
@@ -100,14 +483,11 @@ final class CleanupReviewUITests: FixtureTestCase {
         app.launchArguments = ["--journal", UUID().uuidString, "--safari", "--replaced"]
         launchFixture(app)
         XCTAssertEqual(app.sheets.count, 0)
-        app.buttons["Scan All Caches"].click()
+        app.buttons["Scan My Mac"].click()
         selectImages(app)
         app.radioButtons["By Type"].click()
         XCTAssertTrue(app.staticTexts["2 files selected · 104 MB"].exists)
-        let search = app.searchFields["Search"]
-        app.typeKey("f", modifierFlags: .command)
-        app.typeText("header")
-        XCTAssertEqual(search.value as? String, "header")
+        searchForHeader(app)
         XCTAssertTrue(app.staticTexts["1 selected target hidden"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["Estimates · 162 MB found · 160 MB eligible"].exists)
         app.typeText("xyz")

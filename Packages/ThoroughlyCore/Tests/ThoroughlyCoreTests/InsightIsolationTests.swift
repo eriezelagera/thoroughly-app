@@ -3,6 +3,23 @@ import Testing
 @testable import ThoroughlyCore
 
 struct InsightIsolationTests {
+    @Test func webResourcesHaveBoundedExplanationsWithoutIdentifyingTheApp() throws {
+        let name = "PrivateExample"
+        let path = URL(fileURLWithPath: "/Sample/\(name)/header.webp")
+        let rule = Rule(name, "Apps", path, "", payload: .web)
+        var entry = Entry(rule: rule, bytes: 128, files: 1, modified: nil,
+                          block: nil, fingerprint: Data(), chain: [])
+        let input = try #require(InsightFacts(entry, now: .now).input(for: .explain))
+        #expect(input.prompt.contains("type=web"))
+        #expect(!input.prompt.contains(name) && !input.prompt.contains("header"))
+        let web = InsightProposal(kind: .web, impact: .rebuild, reference: .type)
+        #expect(try input.validate(web).text.contains("download again"))
+        entry.accessState = .protected
+        let protected = try #require(InsightFacts(entry, now: .now).input(for: .explain))
+        #expect(throws: InsightFailure.malformed) { try protected.validate(web) }
+        #expect(protected.alternatives.values.allSatisfy { $0.kind == .unknown })
+    }
+
     @Test func installedTasksRemainBoundedAndReviewOnlyAcrossRestart() async throws {
         for (mode, task) in [("hybrid", "explain"), ("hybrid", "classify"), ("intelligent", "discover")] {
             let fixture = PaperStudio()
@@ -67,7 +84,10 @@ struct InsightIsolationTests {
                 let options = input.alternatives.values
                 #expect(options.contains { $0.kind == .unknown })
                 #expect(options.contains { $0.kind == .preview } == folder.canInclude)
-                for option in options { _ = try input.validate(option) }
+                for option in options {
+                    let answer = try input.validate(option)
+                    #expect((answer.typeConfidence == "Type confidence · Unknown") == (option.kind == .unknown))
+                }
             }
             if folder.canInclude {
                 let input = try #require(facts.input(for: .discover))

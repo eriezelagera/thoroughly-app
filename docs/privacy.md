@@ -5,6 +5,7 @@ Thoroughly works with your ordinary account. You can decline folder access, leav
 | Feature | Local information |
 | --- | --- |
 | Scanning | App identities, paths, names, file sizes and timestamps help explain results. The activity check uses process and open-file information to detect conflicts. Search and selection apply to the current review. |
+| Exclusions | Local preferences remember the scan locations, app group names, folder paths and patterns you choose. Remove a rule in Settings under Excluded locations. The match preview stays in memory. |
 | Folder inspection | You choose an exact folder when offered. A new inspection starts unselected. Direct does not persist a folder grant. Access does not override a protection. |
 | Cleanup | A private receipt in `~/.thoroughly/` holds original paths, outcomes and returned Trash locations until dismissal. It contains no file contents. See [recovery](recovery.md). |
 | Personal plugins | Application Support holds the approved rule, app location and revision history. A previous snapshot may retain a removed configuration. Removing a plugin leaves its cache and cleanup receipts alone. |

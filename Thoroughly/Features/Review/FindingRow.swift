@@ -42,38 +42,99 @@ private struct SelectionCheckbox: NSViewRepresentable {
     }
 }
 
+/// Animate only the presentation change, including when a keyboard command drives it.
+struct ResultMotion<Value: Equatable>: ViewModifier {
+    let value: Value
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.animation(reduceMotion ? nil : .default, value: value)
+    }
+}
+
+/// Double-clicking the label uses the same state as the native disclosure triangle.
+@MainActor
+private func resultDisclosure<Content: View, Label: View>(
+    _ expanded: Binding<Bool>, @ViewBuilder content: @escaping () -> Content, @ViewBuilder label: () -> Label
+) -> some View {
+    DisclosureGroup(isExpanded: expanded, content: content) {
+        label().contentShape(Rectangle()).onTapGesture(count: 2) { expanded.wrappedValue.toggle() }
+    }
+}
+
+struct ResultSection: View {
+    let section: ReviewSection
+    let state: SelectionState
+    let model: ReviewModel
+    @State private var expanded = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        resultDisclosure($expanded.animation(reduceMotion ? nil : .default)) {
+            ForEach(section.groups) { group in
+                FindingRow(group: group, state: state, model: model)
+                Divider()
+            }
+        } label: {
+            HStack {
+                Text(section.id == .caches ? "Caches" : "App Leftovers")
+                Spacer()
+                if section.groups.contains(where: { $0.rows.contains { $0.files == 0 } }) {
+                    Text("Partial estimate").foregroundStyle(.secondary)
+                } else {
+                    Text(reviewSize(section.bytes)).monospacedDigit()
+                }
+            }.font(.headline).padding(.vertical, 8)
+        }
+    }
+}
+
+extension Entry.MatchConfidence {
+    var label: String {
+        switch self {
+        case .high: String(localized: "High match confidence")
+        case .limited: String(localized: "Limited match confidence")
+        case .unknown: String(localized: "Match confidence unknown")
+        }
+    }
+}
+
 struct FindingRow: View {
     let group: ReviewGroup
     let state: SelectionState
     let model: ReviewModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private func expanded(_ path: [String]) -> Binding<Bool> {
-        let key = path.map { "\($0.utf8.count):\($0)" }.joined()
+        let key = (group.rows.first?.isAppLeftover == true ? "leftovers:" : "") +
+            path.map { "\($0.utf8.count):\($0)" }.joined()
         return Binding(get: { model.expanded.contains(key) }, set: { on in
-            if on { model.expanded.insert(key) } else { model.expanded.remove(key) }
+            withAnimation(reduceMotion ? nil : .default) {
+                if on { model.expanded.insert(key) } else { model.expanded.remove(key) }
+            }
         })
     }
 
     var body: some View {
         let apps = state.grouping == .app
         let sections = ReviewGroup.partition(group.rows) { apps ? $0.category : $0.appName }
-        DisclosureGroup(isExpanded: expanded([group.id])) {
+        resultDisclosure(expanded([group.id])) {
             ForEach(sections) { section in
-                DisclosureGroup(isExpanded: expanded([group.id, section.id])) {
-                    let files = section.rows.filter(\.independent)
+                resultDisclosure(expanded([group.id, section.id])) {
+                    let files = section.rows.filter { !$0.isFolder }
                     ForEach(ReviewGroup.partition(files, by: \.location)) { folder in
-                        DisclosureGroup(isExpanded: expanded([group.id, section.id, folder.id])) {
+                        resultDisclosure(expanded([group.id, section.id, folder.id])) {
                             ForEach(folder.rows) { row in unit(row).padding(.leading, 24) }
                         } label: {
-                            summary(folder, title: (folder.id as NSString).lastPathComponent, symbol: "folder.fill")
+                            summary(folder, title: (folder.id as NSString).lastPathComponent, folder: true)
                         }.padding(.leading, 18)
                     }
-                    ForEach(section.rows.filter { !$0.independent }) { row in
+                    ForEach(section.rows.filter(\.isFolder)) { row in
                         let children = state.visibleChildren(of: row)
                         if children.isEmpty {
                             unit(row).padding(.leading, 24)
                         } else {
-                            DisclosureGroup(isExpanded: expanded([group.id, section.id, row.id])) {
+                            resultDisclosure(expanded([group.id, section.id, row.id])) {
                                 Text("Whole folder only. Files are shown for inspection.")
                                     .font(.caption).foregroundStyle(.secondary)
                                 FileList(files: children).padding(.leading, 18)
@@ -82,7 +143,7 @@ struct FindingRow: View {
                         }
                     }
                 } label: {
-                    summary(section, title: section.id, symbol: "externaldrive")
+                    summary(section, title: section.id)
                 }.padding(.leading, 18)
             }
         } label: {
@@ -99,13 +160,28 @@ struct FindingRow: View {
                         } else if apps { Text("\(sections.count) categories") }
                         else { Text("\(sections.count) apps") }
                         if group.locked > 0 { Text("· \(group.locked) locked") }
+                        if let confidence = group.rows.first?.matchConfidence {
+                            let same = group.rows.allSatisfy { $0.matchConfidence == confidence }
+                            Text(verbatim: "· " + (same ? confidence.label : String(localized: "Mixed match confidence")))
+                        }
                         affected(group)
                     }.font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Text(group.displayBytes).monospacedDigit().fontWeight(.medium)
+                GroupInfo(group: group, title: group.id, state: state)
             }.padding(.vertical, 10)
+            .contentShape(Rectangle())
+            .contextMenu {
+                if apps { exclude(.app, group.id) }
+                if state.grouping == .location { exclude(.folder, group.id) }
+            }
         }.accessibilityIdentifier("group." + group.id)
+    }
+
+    private func exclude(_ kind: ResultExclusion.Kind, _ value: String) -> some View {
+        Button(kind.action) { model.exclusionDraft = ResultExclusion(kind, value) }
+            .disabled(!model.canChangeExclusions)
     }
 
     @ViewBuilder private func affected(_ group: ReviewGroup) -> some View {
@@ -124,15 +200,21 @@ struct FindingRow: View {
         .frame(width: 18, height: 18)
     }
 
-    private func summary(_ group: ReviewGroup, title: String, symbol: String) -> some View {
+    private func summary(_ group: ReviewGroup, title: String, folder: Bool = false) -> some View {
         HStack(spacing: 8) {
             checkbox(group)
-            Image(systemName: symbol).frame(width: 18).foregroundStyle(.secondary)
+            Image(systemName: folder ? "folder.fill" : "externaldrive").frame(width: 18).foregroundStyle(.secondary)
             Text(verbatim: title).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
             affected(group)
             Spacer()
             Text(group.displayBytes).monospacedDigit().foregroundStyle(.secondary)
+            if folder { GroupInfo(group: group, title: title, state: state) }
         }.padding(.vertical, 5)
+        .contentShape(Rectangle())
+        .contextMenu {
+            if folder { exclude(.folder, group.id) }
+            else if state.grouping != .app { exclude(.app, group.id) }
+        }
     }
 
     private func unit(_ row: Entry) -> some View {
@@ -147,11 +229,18 @@ struct FindingRow: View {
             } else {
                 Image(systemName: "lock.fill").foregroundStyle(.secondary).frame(width: 18)
             }
-            Image(systemName: row.independent ? "doc" : "folder.fill")
+            Image(systemName: row.isFolder ? "folder.fill" : "doc")
                 .frame(width: 18)
-                .foregroundStyle(row.selectable && !row.independent ? Color.accentColor : Color.secondary)
+                .foregroundStyle(row.selectable && row.isFolder ? Color.accentColor : Color.secondary)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: row.displayName).lineLimit(1).truncationMode(.middle)
+                let name = Text(verbatim: row.displayName).lineLimit(1).truncationMode(.middle)
+                if row.isFolder {
+                    name
+                } else {
+                    Button { model.details = row } label: { name }
+                        .buttonStyle(.plain).help("Get Info")
+                        .accessibilityLabel("Get Info for \(row.displayName)")
+                }
                 if let status = row.lockLabel {
                     Text(status).foregroundStyle(.secondary).font(.caption)
                 } else if !state.matchesUnit(row) {
@@ -161,11 +250,66 @@ struct FindingRow: View {
                 }
             }
             Spacer()
-            Button("Details for \(row.displayName)", systemImage: "info.circle") { model.details = row }
-                .labelStyle(.iconOnly).buttonStyle(.borderless).help("Details")
             Text(row.files > 0 ? reviewSize(row.bytes) : "—")
                 .monospacedDigit().fixedSize().frame(minWidth: 64, alignment: .trailing)
+            if row.isFolder {
+                Button("Details for \(row.displayName)", systemImage: "info.circle") { model.details = row }
+                    .labelStyle(.iconOnly).buttonStyle(.borderless).help("Details")
+            }
         }.padding(.vertical, 4).help(row.id)
+        .contentShape(Rectangle())
+        .contextMenu {
+            Button("Get Info") { model.details = row }
+            if row.isFolder { exclude(.folder, row.id) }
+            else { exclude(.filename, row.displayName) }
+            exclude(.path, row.id)
+        }
+    }
+}
+
+/// Summarize only the current projection. Matching a child still counts its whole folder.
+private struct GroupInfo: View {
+    let group: ReviewGroup
+    let title: String
+    let state: SelectionState
+    @State private var showing = false
+
+    var body: some View {
+        Button("Summary for \(title)", systemImage: "info.circle") { showing = true }
+            .labelStyle(.iconOnly).buttonStyle(.borderless).help("Get Summary Info")
+            .popover(isPresented: $showing) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(verbatim: title).font(.headline).lineLimit(2).truncationMode(.middle)
+                    if state.filter != .all || !state.query.isEmpty {
+                        Text("Filtered results. Folder totals include all their files.")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
+                    let count = group.rows.reduce(0) { $0 + $1.files }
+                    LabeledContent("File matches", value: count == 0 ? "—" : count.formatted())
+                    LabeledContent("Allocated on disk", value: group.displayBytes)
+                    LabeledContent("Locked", value: group.locked.formatted())
+                    if !state.complete || group.rows.contains(where: { $0.files == 0 }) {
+                        Text("Partial estimate").foregroundStyle(.secondary)
+                    }
+                    Divider()
+                    let breakdown = VStack(alignment: .leading, spacing: 10) {
+                        ForEach(ReviewGroup.partition(group.rows, by: \.category)) { part in
+                            LabeledContent {
+                                Text(verbatim: part.displayBytes).monospacedDigit()
+                            } label: { Text(verbatim: part.id).fontWeight(.medium) }
+                            if let note = part.rows.first?.rule.note, part.rows.allSatisfy({ $0.rule.note == note }) {
+                                Text(verbatim: note).font(.callout).foregroundStyle(.secondary)
+                            }
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    ViewThatFits(in: .vertical) {
+                        breakdown.fixedSize(horizontal: false, vertical: true)
+                        ScrollView { breakdown }
+                    }.frame(maxHeight: 180)
+                }
+                .padding(16).frame(width: 310)
+                .onExitCommand { showing = false }
+            }
     }
 }
 

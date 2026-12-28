@@ -101,11 +101,11 @@ private func fixtureUnits(_ root: URL) throws -> [Rule] {
         }
     }
     for await _ in started { break }
-    let current = await coordinator.scan(ScanRequest(leftovers: true)) { ScanSnapshot($0, .complete) }
+    let current = await coordinator.scan(ScanRequest(mode: .leftovers)) { ScanSnapshot($0, .complete) }
     finish.finish()
     let stale = await old.value
     #expect(stale.cancelled && stale.entries.isEmpty)
-    #expect(current.coverage == .complete && current.request.leftovers)
+    #expect(current.coverage == .complete && current.request.mode == .leftovers)
     let cancelled = Task {
         withUnsafeCurrentTask { $0?.cancel() }
         return ScanSnapshot.build(rules: [], activity: inactive)

@@ -66,9 +66,11 @@ final class Discovery {
         record(gap)
     }
 
+    var exhausted: Bool { remaining <= 0 }
+
     func consume() throws {
         try Task.checkCancellation()
-        guard remaining > 0 else { throw Gap.budget }
+        guard !exhausted else { throw Gap.budget }
         remaining -= 1
     }
 

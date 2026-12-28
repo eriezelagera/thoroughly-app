@@ -8,7 +8,18 @@ public struct DiscoveryScope: Sendable {
         public let url: URL
         public let length, allocated: Int64
         public let modified: Date
+        let createdOrChanged: Date?
         let identity: PathSafety.Identity
+
+        public func matchesAge(days: Int, at observed: Date) -> Bool {
+            Self.matchesAge(createdOrChanged: createdOrChanged, modified: modified, days: days, at: observed)
+        }
+
+        // A recently copied file can retain an old modification time.
+        static func matchesAge(createdOrChanged: Date?, modified: Date, days: Int, at observed: Date) -> Bool {
+            guard let createdOrChanged, (1...365).contains(days) else { return false }
+            return observed.timeIntervalSince(max(createdOrChanged, modified)) >= Double(days * 86400)
+        }
     }
 
     public struct Folder: Identifiable, Equatable, Sendable {

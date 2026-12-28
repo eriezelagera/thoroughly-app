@@ -75,7 +75,7 @@ struct MoveJournal {
         }
     }
 
-    private func withLock<T>(_ body: (Store) throws -> T) throws -> T {
+    func withLock<T>(_ body: (Store) throws -> T) throws -> T {
         let parent = directory.deletingLastPathComponent()
         return try PathSafety.withTarget(parent) { fd, chain in
             guard chain.last?.owner == getuid() else { throw Check.journal }

@@ -31,6 +31,51 @@ struct Sandbox {
     }
 }
 
+@Test func malformedLocationExclusionsBlockProjectionAndDispatch() throws {
+    let domain = "local.thoroughly.exclusions." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: domain))
+    defer { defaults.removePersistentDomain(forName: domain) }
+    let original = ReviewExclusions(defaults)
+    let snapshot = ScanSnapshot.build(rules: [], activity: inactive)
+    #expect(original.project(snapshot) != nil)
+    try original.requireCurrent(in: defaults)
+    for malformed: Any in [".npm", ["unknown"], [true], 42] as [Any] {
+        defaults.set(malformed, forKey: "excludedScanLocations")
+        let invalid = ReviewExclusions(defaults)
+        #expect(invalid.project(snapshot) == nil)
+        #expect(throws: Check.changed) { try invalid.requireCurrent(in: defaults) }
+        #expect(throws: Check.changed) { try original.requireCurrent(in: defaults) }
+    }
+}
+
+@Test func changedSharedRulesStopTheAdapterUnderTheJournalLock() throws {
+    let domain = "local.thoroughly.exclusions." + UUID().uuidString
+    let reader = try #require(UserDefaults(suiteName: domain))
+    let writer = try #require(UserDefaults(suiteName: domain))
+    defer { writer.removePersistentDomain(forName: domain) }
+    try Sandbox().run { s in
+        let pinned = ReviewExclusions(reader)
+        var changed = pinned
+        changed.rules = [ResultExclusion(.filename, "*.cache")]
+        try s.journal.withLock { _ in try changed.saveChanges(from: pinned, in: writer) }
+        let blocked = try #require(changed.project(ScanSnapshot.build(rules: s.rules, activity: inactive)))
+        #expect(blocked.excludedCount == 2)
+        var restored = changed
+        restored.rules = []
+        try s.journal.withLock { _ in try restored.saveChanges(from: changed, in: writer) }
+        #expect(pinned.rules == restored.rules && pinned != restored)
+        try restored.requireCurrent(in: reader)
+        #expect(throws: Check.changed) { try changed.requireCurrent(in: reader) }
+        let result = try TrashCoordinator(journal: s.journal, rules: { _ in s.rules }, activity: { inactive },
+            beforeFinalCheck: {
+                #expect(throws: Check.journal) { try s.journal.withLock { _ in } }
+                try pinned.requireCurrent(in: reader)
+            }, move: { _ in Issue.record("Stale exclusions reached the adapter"); return nil }).run(s.entries())
+        #expect(result.items.count == 2)
+        #expect(result.items.allSatisfy { $0.state == .skipped && $0.reason == .changed })
+    }
+}
+
 @Test func iconHintsNeverChangeAdmissionOrDispatch() throws {
     try Sandbox().run { s in
         let original = s.rules[0]

@@ -66,7 +66,7 @@ public struct InsightFacts: Sendable {
 
     private static func category(_ url: URL) -> InsightInput.Category {
         switch url.pathExtension.lowercased() {
-        case "png", "jpg", "jpeg", "heic": .image
+        case "png", "jpg", "jpeg", "heic", "webp", "avif": .image
         case "render": .renderFile
         default: .unknown
         }

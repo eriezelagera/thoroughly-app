@@ -21,6 +21,16 @@ final class DashboardSession {
     var journalUnavailable = false
     var journalMessage = ""
 
+    func resetExclusions(_ invalid: ReviewExclusions, in defaults: UserDefaults) throws -> ReviewExclusions {
+        guard invalid.needsRepair, worker == nil, recovery.record == nil, journalMessage.isEmpty else {
+            throw CancellationError()
+        }
+        var repaired = invalid
+        repaired.resetUnreadable()
+        try Review.withExclusionChange { try repaired.saveChanges(from: invalid, in: defaults) }
+        return repaired
+    }
+
     func closeWindow() {
         // The worker still owns the current attempt and must publish its receipt.
         worker?.cancel()
@@ -31,6 +41,8 @@ struct Dashboard: View {
     @Bindable var session: DashboardSession
     @State private var coordinator = ScanCoordinator()
     @State private var snapshot: ScanSnapshot?
+    @State private var exclusions = ReviewExclusions()
+    @State private var exclusionNotice: String?
     @State private var plan: SelectionPlan?
     private var entries: [Entry] { snapshot?.entries ?? [] }
     @State private var selected: Set<String> = []
@@ -49,6 +61,7 @@ struct Dashboard: View {
     private var chosen: [Entry] { entries.filter { selected.contains($0.id) && $0.block == nil } }
     private var visible: [Entry] {
         entries.filter { entry in
+            if entry.isExcluded && filter != "Locked" { return false }
             guard dropped.map({ entry.rule.matches(drop: $0) }) ?? true else { return false }
             let fields = entry.rule.title + " " + entry.id + " " + (entry.rule.finding ?? "")
             guard query.isEmpty || fields.localizedCaseInsensitiveContains(query) else { return false }
@@ -63,6 +76,18 @@ struct Dashboard: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if let exclusionNotice { Text(exclusionNotice).padding(10) }
+            if exclusions.needsRepair {
+                Button("Reset Unreadable Exclusions", role: .destructive) {
+                    do {
+                        exclusions = try session.resetExclusions(exclusions, in: .standard)
+                        exclusionNotice = String(localized: "Scan exclusions changed. Start a new scan.")
+                    } catch {
+                        exclusionNotice = String(localized: "Couldn’t save exclusions. Check for another open copy or an outstanding receipt.")
+                    }
+                }
+                .disabled(!busy.isEmpty || session.worker != nil || last != nil || !session.journalMessage.isEmpty)
+            }
             if !session.journalMessage.isEmpty {
                 HStack {
                     Text(session.journalMessage)
@@ -344,8 +369,16 @@ struct Dashboard: View {
         guard plan?.id == frozen.id, snapshot?.request.generation == frozen.generation,
               busy.isEmpty, last == nil, session.worker == nil, session.journalMessage.isEmpty else { return }
         plan = nil
+        let pinned = exclusions
+        guard pinned == ReviewExclusions(.standard) else {
+            snapshot = nil
+            selected.removeAll()
+            showingList = false
+            exclusionNotice = String(localized: "Scan exclusions changed. Start a new scan.")
+            return
+        }
         let requested = frozen.entries
-        let task = Task.detached(priority: .userInitiated) { try Review.moveToTrash(requested) }
+        let task = Task.detached(priority: .userInitiated) { try Review.moveToTrash(requested, exclusions: pinned) }
         session.worker = task
         Task {
             let outcome = await task.result
@@ -394,10 +427,20 @@ struct Dashboard: View {
         expanded = nil
         query = ""
         showingList = true
-        let request = ScanRequest(leftovers: leftovers, dropped: dropped, confirmedInventory: dropped != nil)
+        exclusionNotice = nil
+        let policy = ReviewExclusions(.standard)
+        exclusions = policy
+        guard !policy.needsRepair else {
+            busy = ""
+            showingList = false
+            exclusionNotice = String(localized: "Can’t read all exclusions. Reset unreadable entries before scanning.")
+            return
+        }
+        let request = ScanRequest(mode: leftovers ? .leftovers : .caches, dropped: dropped, confirmedInventory: dropped != nil,
+                                  excludedLocations: policy.locations)
         let result = await Review.scan(request, using: coordinator)
         guard !result.cancelled, !Task.isCancelled else { busy = ""; showingList = false; return }
-        snapshot = result
+        snapshot = policy.project(result)?.snapshot
         if let attrs = try? FileManager.default.attributesOfFileSystem(forPath: NSHomeDirectory()),
            let n = attrs[.systemFreeSize] as? NSNumber { free = display(n.int64Value) }
         busy = ""

@@ -10,7 +10,8 @@ public enum ScanLocation: String, CaseIterable, Sendable {
 
 public struct ScanRequest: Sendable {
     public let generation = UUID()
-    public let leftovers: Bool
+    public enum Mode: Sendable { case caches, leftovers, combined }
+    public let mode: Mode
     public let dropped: URL?
     let confirmedInventory: Bool
     let inspection: InspectionTarget?
@@ -18,13 +19,13 @@ public struct ScanRequest: Sendable {
     var pluginToken: Data?
     let excludedLocations: Set<ScanLocation>
 
-    public init(leftovers: Bool = false, dropped: URL? = nil, now: Date = Date(),
+    public init(mode: Mode = .caches, dropped: URL? = nil, now: Date = Date(),
                 inspection: InspectionTarget? = nil, confirmedInventory: Bool = false,
                 excludedLocations: Set<ScanLocation> = []) {
         self.excludedLocations = excludedLocations
         self.confirmedInventory = confirmedInventory
         self.inspection = inspection
-        self.leftovers = leftovers
+        self.mode = mode
         self.dropped = dropped
         timestamp = now
     }
@@ -105,9 +106,12 @@ public struct ScanSnapshot: Sendable {
         }
         if let gap = boundaries.unresolved { discovery.record(gap) }
         if activity == nil { discovery.record(.activity) }
+        // A depth limit locks that tree. Other roots can still use the remaining visits
+        // unless discovery itself ran out of budget before inspection began.
+        let continueAfterDepthLimit = request.mode == .combined && !discovery.gaps.contains(.budget)
         for rule in rules.sorted(by: { $0.id.utf8.lexicographicallyPrecedes($1.id.utf8) }) {
             if Task.isCancelled { return Self(request, .cancelled) }
-            if discovery.gaps.contains(.budget) { break }
+            if discovery.gaps.contains(.budget) && (!continueAfterDepthLimit || discovery.exhausted) { break }
             if !excluded.isEmpty {
                 func overlaps(_ path: String) -> Bool {
                     let key = path.lowercased()
@@ -164,6 +168,7 @@ public struct ScanSnapshot: Sendable {
                                  block: reasons.isEmpty ? nil : reasons.joined(separator: " · "),
                                  fingerprint: row.fingerprint, chain: row.chain)
                 unit.accessState = row.accessState
+                unit.subdirectories = row.subdirectories
                 unit.pluginToken = request.pluginToken
                 rows.append(unit)
             } catch {
@@ -180,7 +185,7 @@ public struct ScanSnapshot: Sendable {
                    rule.unit == .wholeFolder, rule.buildRoot == nil, rule.finding == nil,
                    !rule.id.hasPrefix("/private/tmp/") {
                     let scope = InspectionTarget.Scope(rule: rule, boundaries: boundaries,
-                                                       dropped: request.dropped, leftovers: request.leftovers,
+                                                       dropped: request.dropped, mode: request.mode,
                                                        pluginToken: request.pluginToken,
                                                        excludedLocations: request.excludedLocations, excludedPaths: excluded)
                     unavailable.inspectionTarget = InspectionTarget(rule.url, scope: scope)
@@ -189,7 +194,8 @@ public struct ScanSnapshot: Sendable {
             }
         }
         if Task.isCancelled { return Self(request, .cancelled) }
-        return Self(request, discovery.gaps.isEmpty ? .complete : .partial(discovery.gaps),
+        let gaps = discovery.gaps
+        return Self(request, gaps.isEmpty ? .complete : .partial(gaps),
                     entries: rows.sorted { $0.bytes > $1.bytes }, findings: facts)
     }
 }

@@ -86,7 +86,7 @@ final class ReviewFlowTests: FixtureTestCase {
         let app = try fixture()
         app.launchArguments = ["--journal", UUID().uuidString, "--catalog"]
         launchFixture(app)
-        app.buttons["Scan All Caches"].click()
+        app.buttons["Scan My Mac"].click()
         expand(app, "uv")
         expand(app, "Cached resources")
         app.buttons["Details for uv packages"].click()
@@ -111,28 +111,61 @@ final class ReviewFlowTests: FixtureTestCase {
             add(shot)
         }
         let home = window.frame.size
+        let homeButton = window.buttons["Home"]
+        let title = window.staticTexts["Thoroughly"].firstMatch
+        XCTAssertTrue(title.exists)
+        XCTAssertFalse(homeButton.exists)
+        XCTAssertGreaterThan(window.buttons["Cleaning Plugins"].frame.midX, window.frame.midX)
         XCTAssertLessThanOrEqual(home.width, 530)
         XCTAssertLessThanOrEqual(home.height, 390)
-        for title in ["Scan All Caches", "App Leftovers", "Discover App…"] {
-            XCTAssertTrue(window.buttons[title].isHittable, title)
-        }
+        XCTAssertTrue(window.buttons["Scan My Mac"].isHittable)
+        XCTAssertFalse(window.buttons["App Leftovers"].exists)
+        XCTAssertFalse(window.buttons["Discover App…"].exists)
         capture("Compact home")
-        app.buttons["Scan All Caches"].click()
-        XCTAssertTrue(app.staticTexts["No matching caches"].waitForExistence(timeout: 5))
+        app.buttons["Scan My Mac"].click()
+        XCTAssertTrue(app.staticTexts["No matching items"].waitForExistence(timeout: 5))
         XCTAssertGreaterThan(window.frame.width, home.width)
         XCTAssertGreaterThan(window.frame.height, home.height)
         capture("Expanded results")
         XCTAssertFalse(app.buttons["Review…"].isEnabled)
-        app.buttons["Home"].click()
-        XCTAssertTrue(window.buttons["App Leftovers"].waitForExistence(timeout: 5))
+        XCTAssertFalse(window.buttons["Thoroughly"].exists)
+        XCTAssertLessThanOrEqual(title.frame.maxX, homeButton.frame.minX)
+        homeButton.click()
+        XCTAssertTrue(window.buttons["Scan My Mac"].waitForExistence(timeout: 5))
+        XCTAssertTrue(title.exists)
+        XCTAssertFalse(homeButton.exists)
         XCTAssertEqual(window.frame.width, home.width, accuracy: 2)
         XCTAssertEqual(window.frame.height, home.height, accuracy: 2)
-        app.buttons["App Leftovers"].click()
+        app.terminate()
+        app.launchArguments = ["--journal", UUID().uuidString, "--partial"]
+        launchFixture(app)
+        app.buttons["Scan My Mac"].click()
         XCTAssertTrue(app.staticTexts["Scan incomplete"].waitForExistence(timeout: 5))
+        XCTAssertTrue(homeButton.isHittable)
         XCTAssertGreaterThan(window.frame.height, home.height)
         XCTAssertTrue(app.staticTexts["Partial scan · Access needed"].exists)
         XCTAssertTrue(app.staticTexts["Size unavailable"].exists)
         XCTAssertFalse(app.buttons["Review…"].isEnabled)
+    }
+
+    func testCombinedResults() throws {
+        let app = try fixture()
+        app.launchArguments = ["--journal", UUID().uuidString, "--combined"]
+        launchFixture(app)
+        app.buttons["Scan My Mac"].click()
+        let old = app.buttons["Summary for Old Studio"]
+        XCTAssertTrue(old.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Summary for Preview"].exists)
+        XCTAssertTrue(app.staticTexts["Nothing selected"].exists)
+        let shot = XCTAttachment(screenshot: app.windows["review"].firstMatch.screenshot())
+        shot.name = "Combined"
+        shot.lifetime = .keepAlways
+        add(shot)
+        app.typeKey("f", modifierFlags: .command)
+        app.typeText("Preview")
+        XCTAssertTrue(old.waitForNonExistence(timeout: 4))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(old.waitForExistence(timeout: 4))
     }
 
     func testLockedRowCancelAndPartialOutcome() throws {
@@ -141,7 +174,7 @@ final class ReviewFlowTests: FixtureTestCase {
         // Keep the journal UUID next to its flag before any standalone scenario flag.
         app.launchArguments = journal + ["--rows"]
         launchFixture(app)
-        app.buttons["Scan All Caches"].click()
+        app.buttons["Scan My Mac"].click()
         expand(app, "Protected")
         expand(app, "Tests")
         let locked = app.descendants(matching: .any).matching(
@@ -192,7 +225,7 @@ final class ReviewFlowTests: FixtureTestCase {
         XCTAssertTrue(app.staticTexts["Cleanup receipt"].waitForNonExistence(timeout: 5))
         app.terminate()
         launchFixture(app)
-        XCTAssertTrue(app.buttons["Scan All Caches"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Scan My Mac"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Cleanup receipt"].exists)
         XCTAssertFalse(app.buttons["Last receipt"].exists)
     }

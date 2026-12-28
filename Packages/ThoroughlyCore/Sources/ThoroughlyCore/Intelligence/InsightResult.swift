@@ -18,6 +18,8 @@ public struct InsightProposal: Sendable {
 }
 
 public struct InsightResult: Sendable {
+    /// Strength of the evidence for a type suggestion. Never a cleanup decision.
+    public let typeConfidence: String
     public let text: String
     public let evidence: String
     public let label: String?
@@ -79,18 +81,27 @@ extension InsightInput {
         }
         var text = switch proposal.kind {
         case .preview: String(localized: "These may be previews used to display a project.")
-        case .web: String(localized: "This may hold cached web resources.")
+        case .web: String(localized: "Web caches can store copies of website images, scripts and other page resources.")
         case .build: String(localized: "This may hold generated build files.")
         case .image: String(localized: "This may be an image. Its purpose is uncertain.")
         case .unknown: String(localized: "The type and purpose are uncertain. Check the original app.")
         }
         if task == .explain {
-            text += " " + (proposal.impact == .rebuild
-                ? String(localized: "Rebuilding these files may take time.")
-                : String(localized: "The effect of a change is unknown."))
+            let impact = switch (proposal.impact, proposal.kind) {
+            case (.rebuild, .web): String(localized: "Pages may load more slowly while these resources download again.")
+            case (.rebuild, _): String(localized: "Rebuilding these files may take time.")
+            case (.unknown, _): String(localized: "The effect of a change is unknown.")
+            }
+            text += " " + impact
         }
         let label = task == .discover && proposal.kind == .preview
             ? (type == .thumbnail ? String(localized: "Project thumbnails") : String(localized: "Rendered project previews")) : nil
-        return InsightResult(text: text, evidence: evidence, label: label, related: pair)
+        let confidence: String
+        switch proposal.kind {
+        case .unknown: confidence = String(localized: "Type confidence · Unknown")
+        case .image: confidence = String(localized: "Type confidence · Limited")
+        case .web, .build, .preview: confidence = String(localized: "Type confidence · Supported by category")
+        }
+        return InsightResult(typeConfidence: confidence, text: text, evidence: evidence, label: label, related: pair)
     }
 }

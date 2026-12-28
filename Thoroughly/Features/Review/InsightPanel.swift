@@ -116,25 +116,27 @@ struct InsightPanel: View {
 
     private func annotation(_ answer: InsightResult) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 5) {
-                HStack {
-                    Image(systemName: "sparkles").accessibilityHidden(true)
-                    Text("AI-generated · On this Mac")
-                }.font(.headline).foregroundStyle(.indigo)
-                Text(verbatim: answer.text)
-                Text(verbatim: answer.evidence)
-                if let label = answer.label { Text("Suggested rule name · \(label)").bold() }
-                Text("AI can make mistakes. Check the scan facts.")
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("insight.annotation")
-            HStack {
-                if let label = answer.label, let useLabel {
-                    Button("Use name in draft") { useLabel(label); consent.clear(id) }
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack {
+                        Image(systemName: "sparkles").accessibilityHidden(true)
+                        Text(verbatim: InsightEnvironment.annotationTitle)
+                    }.font(.headline).foregroundStyle(.indigo)
+                    Text(verbatim: answer.text)
+                    Text(verbatim: answer.typeConfidence).fontWeight(.medium)
+                    Text(verbatim: answer.evidence)
+                    if let label = answer.label { Text("Suggested rule name · \(label)").bold() }
+                    Text("AI can make mistakes. Check the scan facts.")
                 }
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("insight.annotation")
                 Spacer()
-                Button("Dismiss answer") { consent.clear(id) }
+                Button("Dismiss answer", systemImage: "xmark.circle") { consent.clear(id) }
+                    .labelStyle(.iconOnly).buttonStyle(.borderless).help("Dismiss answer")
+            }
+            if let label = answer.label, let useLabel {
+                Button("Use name in draft") { useLabel(label); consent.clear(id) }
             }
         }
         .padding(12)

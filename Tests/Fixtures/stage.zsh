@@ -18,6 +18,10 @@ case "$1" in
         cp Tests/Fixtures/FixturePicker.swift "$root/Thoroughly/Features/Review/FolderPicker.swift"
         cp Tests/Fixtures/FixturePlugins.swift "$root/Thoroughly/Features/Plugins/PluginHost.swift"
         cp Tests/Fixtures/FixtureInsights.swift "$root/Thoroughly/Features/Intelligence/InsightEnvironment.swift"
+        # Keep result rules in the same per-journal fixture domain as simulated consent.
+        app=Thoroughly/App/ThoroughlyApp.swift
+        [[ "$(grep -Fc 'ReviewModel(preferences: .standard)' "$app")" == 1 ]] || exit 1
+        sed 's/ReviewModel(preferences: .standard)/ReviewModel(preferences: UserDefaults(suiteName: InsightEnvironment.domain))/' "$app" > "$root/$app"
         cp Tests/Fixtures/EmptyReview.swift "$root/Thoroughly/"
         # Only the disposable app wraps its sheet. Refuse to silently miss a changed call site.
         window=Thoroughly/Features/Review/ReviewWindow.swift

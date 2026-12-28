@@ -6,9 +6,9 @@ final class FolderAccessUITests: FixtureTestCase {
         let app = try fixture()
         app.launchArguments = ["--journal", id, "--access", scenario]
         launchFixture(app)
-        XCTAssertTrue(app.buttons["Scan All Caches"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Scan My Mac"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.sheets.count, 0)
-        app.buttons["Scan All Caches"].click()
+        app.buttons["Scan My Mac"].click()
         XCTAssertTrue(app.staticTexts["Partial scan · Access needed"].waitForExistence(timeout: 5))
         expand(app, "Demo")
         expand(app, "Images")
@@ -41,7 +41,7 @@ final class FolderAccessUITests: FixtureTestCase {
 
     private func reviewAfterGrant(_ app: XCUIApplication) {
         request(app)
-        XCTAssertTrue(app.links["Show all caches"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.links["Scan My Mac"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Review…"].isEnabled)
         expand(app, "Demo")
         expand(app, "Images")
@@ -77,7 +77,7 @@ final class FolderAccessUITests: FixtureTestCase {
         let app = try fixture()
         app.launchArguments = ["--journal", UUID().uuidString, "--busy"]
         launchFixture(app)
-        app.buttons["Scan All Caches"].click()
+        app.buttons["Scan My Mac"].click()
         expand(app, "Preview")
         expand(app, "Tests")
         XCTAssertTrue(app.staticTexts["In use"].exists)
