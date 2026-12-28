@@ -97,6 +97,6 @@ Review `git status --short`, `git diff --cached` and `git diff --cached --check`
 Open a pull request against `main` from a topic branch. Describe the change, how you tested it and any checks you skipped. Use generated examples and redact personal information.
 
 - **Waiting for approval?** A maintainer must approve workflow runs for all outside contributors submitting from forks. You can wait for review without pushing another commit.
-- **Ready to merge?** Keep your branch up to date with `main`, resolve review conversations and wait for **Core tests and Direct build** to pass on the current revision.
+- **Ready to merge?** Keep your branch up to date with `main` and resolve review conversations. **Core tests and Direct build** must pass for changes to the app, Core package or tests, plugin JSON, build inputs or the [workflow](.github/workflows/ci.yml). A lightweight check skips the Mac job for unrelated changes such as documentation or PR templates.
 
 Maintainers squash each pull request into one commit on `main`. Review the proposed commit title and message for private details before merging. Squashing cannot remove information already shared in a branch or pull request.
