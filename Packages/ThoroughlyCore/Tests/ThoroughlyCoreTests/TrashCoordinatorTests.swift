@@ -12,6 +12,11 @@ let fixtureParent: URL = {
 let fixtureCacheFile = String(repeating: "a", count: 32) + ".cache"
 let inactive = Activity(files: [], processes: [])
 
+// Lower-level adapter tests supply synthetic entries without an app preference domain.
+extension TrashCoordinator {
+    func run(_ rows: [Entry]) throws -> Receipt { try run(rows, exclusions: nil) }
+}
+
 /// Every simulated owner, folder, journal and destination is local to this test.
 struct Sandbox {
     let root = fixtureParent
@@ -45,6 +50,31 @@ struct Sandbox {
         #expect(invalid.project(snapshot) == nil)
         #expect(throws: Check.changed) { try invalid.requireCurrent(in: defaults) }
         #expect(throws: Check.changed) { try original.requireCurrent(in: defaults) }
+    }
+}
+
+@Test func onlyRowsAdmittedByThePinnedExclusionsReachTheAdapter() throws {
+    try Sandbox().run { s in
+        let snapshot = ScanSnapshot.build(rules: s.rules, activity: inactive)
+        let first = s.rules[0].id
+        let raw = try #require(SelectionPlan(snapshot, selecting: [first]))
+        let previous = try #require(ReviewExclusions().project(snapshot))
+        var policy = ReviewExclusions()
+        policy.rules = [.init(.path, "*/first/*.cache")]
+        let projected = try #require(policy.project(snapshot))
+        let allowed = try #require(SelectionPlan(projected.snapshot, selecting: [s.rules[1].id]))
+        var calls = [URL]()
+        let coordinator = TrashCoordinator(journal: s.journal, rules: { _ in s.rules }, activity: { inactive }) {
+            calls.append($0)
+            return nil
+        }
+        for rows in [raw.entries, previous.snapshot.entries, projected.snapshot.entries] {
+            #expect(throws: Check.changed) { try coordinator.run(rows, exclusions: policy) }
+            #expect(calls.isEmpty)
+            #expect(try s.journal.load() == nil)
+        }
+        _ = try coordinator.run(allowed.entries, exclusions: policy)
+        #expect(calls == [s.rules[1].url])
     }
 }
 

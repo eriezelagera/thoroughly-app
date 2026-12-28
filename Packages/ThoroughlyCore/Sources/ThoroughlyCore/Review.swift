@@ -13,6 +13,8 @@ public struct Entry: Identifiable, Sendable {
     public internal(set) var accessState: AccessDecision? = nil
     public internal(set) var inspectionTarget: InspectionTarget? = nil
     var pluginToken: Data?
+    // Set only for eligible rows after the full snapshot passes exclusion projection.
+    var admittedBy: ReviewExclusions?
     let fingerprint: Data
     let chain: [PathSafety.Identity]
     var status: Eligibility {
@@ -159,7 +161,7 @@ public enum Review {
                           set.visible.contains(rule), !discovery.gaps.contains(.budget) else { return [] }
                     return set.visible + set.constraints
                 }, activity: Activity.current, beforeFinalCheck: { try exclusions.requireCurrent(in: .standard) },
-                   withCurrentPolicy: dispatch, move: trash).run(rows)
+                   withCurrentPolicy: dispatch, move: trash).run(rows, exclusions: exclusions)
             }
         }
     }

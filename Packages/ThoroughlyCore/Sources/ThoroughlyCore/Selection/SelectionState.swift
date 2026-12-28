@@ -196,7 +196,7 @@ public struct ReviewExclusions: Equatable, Sendable {
 
     public func project(_ snapshot: ScanSnapshot) -> SelectionState? {
         guard !unreadableLocations, snapshot.request.excludedLocations == locations, let rules else { return nil }
-        return SelectionState(snapshot, exclusions: rules)
+        return SelectionState(snapshot, exclusions: rules, policy: self)
     }
 }
 
@@ -213,6 +213,10 @@ public struct SelectionState: Sendable {
     private let contents: [String: [InspectedFile]]
 
     public init(_ snapshot: ScanSnapshot, exclusions: [ResultExclusion] = []) {
+        self.init(snapshot, exclusions: exclusions, policy: nil)
+    }
+
+    fileprivate init(_ snapshot: ScanSnapshot, exclusions: [ResultExclusion], policy: ReviewExclusions?) {
         // ScanSnapshot assigns each physical leaf's allocation to just one row.
         foundBytes = snapshot.entries.reduce(0) { $0 + $1.bytes }
         var index = [String: [InspectedFile]]()
@@ -224,13 +228,15 @@ public struct SelectionState: Sendable {
         }
         contents = index
         let matchers = exclusions.map { $0.matcher() }
-        let rows = snapshot.entries.map { row -> Entry in
-            guard matchers.contains(where: { $0(row, index[row.id] ?? []) }) else { return row }
-            var locked = row
-            locked.isExcluded = true
-            locked.block = row.block ?? String(localized: "Excluded by you")
-            locked.inspectionTarget = nil
-            return locked
+        let rows = snapshot.entries.map { entry -> Entry in
+            var row = entry
+            if matchers.contains(where: { $0(entry, index[entry.id] ?? []) }) {
+                row.isExcluded = true
+                row.block = entry.block ?? String(localized: "Excluded by you")
+                row.inspectionTarget = nil
+            }
+            row.admittedBy = row.selectable ? policy : nil
+            return row
         }
         self.snapshot = ScanSnapshot(snapshot.request, snapshot.coverage, entries: rows, findings: snapshot.findings)
         eligibleBytes = rows.reduce(0) { $0 + ($1.selectable ? $1.bytes : 0) }
