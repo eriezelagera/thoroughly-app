@@ -6,7 +6,7 @@ Thoroughly is a native macOS utility for reviewing user-owned caches. The scanne
 
 1. Read the nearest instructions, current request and [active checkpoint](docs/agent/session-continuity.md) before further discovery. Work on the first unfinished authorized behavior only. Stop at the requested handoff.
 2. Follow [planning](docs/agent/planning.md) and [tool routing](docs/agent/tool-routing.md). Inspect the existing decision owner and direct consumers before adding another abstraction.
-3. Record [review gates and proof](docs/agent/validation.md) before and after the change. Follow [shipping](docs/agent/shipping.md) only for authorized delivery work.
+3. Record [review gates and proof](docs/agent/validation.md) before and after the change. For authorized delivery, follow [shipping](docs/agent/shipping.md). Check [PR titles](docs/agent/shipping.md#pull-request-titles) before creation or a title edit and verify the exact saved value afterward.
 
 ## Permanent boundaries
 

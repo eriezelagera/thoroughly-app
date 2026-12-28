@@ -1,3 +1,6 @@
+<!-- Check the title with python3 Scripts/check_pr_title.py "$title" before submitting.
+     Example: fix(review): restore focus after cancellation 🐈 -->
+
 ## Change and user impact
 
 Explain scope, risks, compatibility, recovery and rollback.
