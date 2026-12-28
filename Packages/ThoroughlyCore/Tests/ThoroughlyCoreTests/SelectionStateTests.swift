@@ -48,6 +48,29 @@ private func website(_ name: String, _ size: Int64, locked: Bool = false) -> Ent
     #expect(SelectionPlan(state.snapshot, selecting: [a.id]) == nil)
 }
 
+@Test func unicodeCaseEquivalentExclusionsProtectCompilerFolder() throws {
+    try Sandbox().run { s in
+        let folder = s.root.appendingPathComponent("Studio", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        let file = "Module-ABCDEF12.swiftmodule"
+        try Data("generated".utf8).write(to: folder.appendingPathComponent(file))
+        let root = Rule("Studio", "Fixtures", folder, "Generated", payload: .compiler)
+        let snapshot = ScanSnapshot.build(rules: [root], activity: inactive)
+        let baseline = SelectionState(snapshot)
+        try #require(baseline.visible.first?.selectable == true)
+        // U+017F (long s) folds to s, but lowercasing alone leaves it unchanged.
+        for rule in [ResultExclusion(.filename, "*ſwiftmodule"), .init(.path, "*/ſtudio/*"),
+                     .init(.filename, "Module-ABCDEF12.ſwiftmodule"), .init(.folder, s.root.path + "/ſtudio")] {
+            #expect(baseline.preview(rule).map(\.id) == [root.id])
+            var state = SelectionState(snapshot, exclusions: [rule])
+            #expect(state.excludedCount == 1)
+            state.toggleVisible(state.snapshot.entries)
+            #expect(state.selected.isEmpty)
+            #expect(SelectionPlan(state.snapshot, selecting: [root.id]) == nil)
+        }
+    }
+}
+
 @Test func exclusionOfChildOrEmptyDirectoryProtectsTheEntireUnit() throws {
     try Sandbox().run { s in
         let root = s.rules[0]

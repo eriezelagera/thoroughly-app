@@ -87,15 +87,20 @@ public struct ResultExclusion: Codable, Hashable, Identifiable, Sendable {
         }
     }
 
+    // Fold comparison text only. Keep original paths and rule identities intact.
+    private static func folded(_ text: String) -> String {
+        text.folding(options: .caseInsensitive, locale: nil)
+    }
+
     // Prepare the anchored literals once per preview or projection. Only * is special.
     private func patternMatcher() -> (String) -> Bool {
-        let pattern = value.lowercased()
-        guard pattern.contains("*") else { return { $0.lowercased() == pattern } }
+        let pattern = Self.folded(value)
+        guard pattern.contains("*") else { return { Self.folded($0) == pattern } }
         let parts = pattern.split(separator: "*", omittingEmptySubsequences: false)
         let first = parts[0], last = parts[parts.count - 1]
         let middle = parts.dropFirst().dropLast().filter { !$0.isEmpty }
         return { candidate in
-            var rest = candidate.lowercased()[...]
+            var rest = Self.folded(candidate)[...]
             guard rest.hasPrefix(first) else { return false }
             rest = rest.dropFirst(first.count)
             guard rest.hasSuffix(last) else { return false }
@@ -113,9 +118,9 @@ public struct ResultExclusion: Codable, Hashable, Identifiable, Sendable {
         case .app:
             return { row, _ in row.appName == value }
         case .folder:
-            let folder = value.lowercased()
+            let folder = Self.folded(value)
             return { row, _ in
-                let path = row.id.lowercased()
+                let path = Self.folded(row.id)
                 return path == folder || path.hasPrefix(folder == "/" ? "/" : folder + "/")
                     || (row.isFolder && folder.hasPrefix(path + "/"))
             }
