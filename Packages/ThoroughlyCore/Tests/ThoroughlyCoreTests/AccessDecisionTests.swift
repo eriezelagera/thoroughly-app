@@ -54,7 +54,7 @@ import Testing
         let path = caches.appendingPathComponent("Homebrew/downloads")
         try FileManager.default.createDirectory(at: path, withIntermediateDirectories: true)
         let discovery = Discovery(permits: { $0.path != caches.path })
-        let rules = RuleResolver.resolve(leftovers: false, discovery: discovery,
+        let rules = RuleResolver.resolve(mode: .caches, discovery: discovery,
                                          home: s.root, tmp: s.root, inventory: AppInventory())
         let target = try #require(rules.visible.first { $0.id == path.path })
         #expect(rules.constraints.contains { $0.id == caches.path })
@@ -140,7 +140,7 @@ import Testing
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data().write(to: folder.appendingPathComponent("data_0"))
         let d = Discovery(permits: { $0.path != caches.path })
-        let rules = RuleResolver.resolve(leftovers: false, discovery: d, home: s.root, tmp: s.root, inventory: AppInventory())
+        let rules = RuleResolver.resolve(mode: .caches, discovery: d, home: s.root, tmp: s.root, inventory: AppInventory())
         let result = ScanSnapshot.build(rules: rules.visible, activity: inactive, discovery: d, constraints: rules.constraints)
         #expect(!result.canSelectAll)
         #expect(result.entries.first?.block?.contains("Access needed") == true)
@@ -162,7 +162,7 @@ func markerFailureCannotConcealLinkedCache(_ fault: String) throws {
         func resolve() -> RuleResolver {
             let deny = late && fault == "denied"
             let d = Discovery(permits: { !deny || $0.path != marker.path })
-            return RuleResolver.resolve(leftovers: false, discovery: d, home: s.root, tmp: s.root, inventory: AppInventory())
+            return RuleResolver.resolve(mode: .caches, discovery: d, home: s.root, tmp: s.root, inventory: AppInventory())
         }
         let rule = try #require(resolve().visible.first { $0.id == target.path })
         let row = try Review.inspect(rule, activity: inactive)
@@ -244,7 +244,7 @@ func temporaryLayoutsOnlyVetoLinkedCaches(_ layout: String) throws {
                 if url.path.hasPrefix(root.path + "/") { Issue.record("Inspected shared build contents") }
                 return true
             })
-            return RuleResolver.resolve(leftovers: leftovers, discovery: d, home: s.root, tmp: s.root, inventory: AppInventory())
+            return RuleResolver.resolve(mode: leftovers ? .leftovers : .caches, discovery: d, home: s.root, tmp: s.root, inventory: AppInventory())
         }
         let original = resolve(false)
         let rule = try #require(original.visible.first { $0.id == other.path })
@@ -265,7 +265,7 @@ func temporaryLayoutsOnlyVetoLinkedCaches(_ layout: String) throws {
         try FileManager.default.createDirectory(at: tmp.appendingPathComponent("Canvas-test-DD"),
                                                 withIntermediateDirectories: true)
         let discovery = Discovery(limit: 3)
-        let fresh = RuleResolver.resolve(leftovers: false, discovery: discovery, home: s.root,
+        let fresh = RuleResolver.resolve(mode: .caches, discovery: discovery, home: s.root,
                                          tmp: tmp, inventory: AppInventory())
         #expect(discovery.aliasFailure == .budget)
         #expect(!fresh.visible.isEmpty)

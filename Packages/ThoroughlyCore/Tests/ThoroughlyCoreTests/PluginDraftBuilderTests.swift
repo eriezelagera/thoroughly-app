@@ -46,6 +46,9 @@ struct PluginDraftBuilderTests {
             let json = String(decoding: try document.json(), as: UTF8.self)
             #expect(!["page0", "Recovery", "Staging", "consent", "insight", "generation", f.root.path].contains(where: json.contains))
             let preview = try await store.preview(document, app: f.app, in: scope.state, source: draft)
+            let matches = scope.folders.filter { selected.contains($0.id) }.flatMap(\.files)
+                .filter { $0.matchesAge(days: age, at: scope.observed) }
+            #expect(Set(matches.map(\.url)) == Set(preview.matches.map(\.url)))
             #expect(preview.matches.count == count)
             #expect(preview.matches.reduce(Int64(0)) { $0 + $1.length } == Int64(mb) * 1_000_000)
             if age == 68 {

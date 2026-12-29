@@ -240,7 +240,7 @@ enum Leftovers {
                     if busy { reason += " A related app or helper is in use." }
                     if protectedOwner { reason += " Protected owner or helper." }
                     if !inventory.complete { reason += " App inventory incomplete." }
-                    result.append(Rule("\(id) • \(folder.lastPathComponent)", "Leftovers", folder,
+                    result.append(Rule("\(id) • \(folder.lastPathComponent)", "Older caches", folder,
                         reason, [String(key.split(separator: ".").last ?? "")], reviewOnly: protectedOwner || !inventory.complete || busy,
                         finding: "Older cache", iconBundleID: id))
                 }
@@ -289,7 +289,7 @@ enum Leftovers {
                     : "Only the older cache directory is listed. Settings and plugins are separate.")
                 // Local History can be the only recovery copy of an edit.
                 let history = discovery.exists(folder.appendingPathComponent("LocalHistory"))
-                result.append(Rule(name, "Leftovers", folder,
+                result.append(Rule(name, location == "Caches" ? "Older caches" : "Leftovers", folder,
                     note + (history ? " Contains Local History." : "") + (busy ? " In use." : ""), ["idea", "java", "jetbrainsd"],
                     reviewOnly: protected || history || !discovery.gaps.isEmpty, finding: "Older version • \(location)"))
             }

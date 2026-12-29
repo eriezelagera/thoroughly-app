@@ -133,7 +133,7 @@ extension PluginStore.State {
         var visible = base.visible.filter { rule in !hidden.contains(where: { $0.id == rule.id }) }
         let native = base.constraints + hidden
         let vetoes = try vetoes(home: home)
-        if !dispatch, !request.leftovers {
+        if !dispatch, request.mode != .leftovers {
             for item in items where item.enabled {
                 guard let revision = item.active else { continue }
                 let candidate = try revision.validate(id: item.id)

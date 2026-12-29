@@ -66,7 +66,7 @@ struct CatalogParityTests {
                  rule.note, rule.processes.joined(separator: ","), String(rule.reviewOnly),
                  String(describing: rule.payload), rule.app, String(describing: rule.unit)].joined(separator: "|")
             }
-            // Captured on the generated root before replacing the definitions.
+            // Captured on the generated root at b745101, before replacing the definitions.
             let expected = """
             .npm/_cacache|npm packages|Developer|Future installs may need to download packages again.|npm,node,npx|false|contentAddressed|npm|wholeFolder
             .npm/_npx|npx tools|Developer|Future installs may need to download packages again.|npm,node,npx|false|cache|npx|wholeFolder
@@ -121,15 +121,15 @@ extension CatalogParityTests {
         }
     }
 
-    @Test func failClosedInBothModesAndAtDispatch() throws {
+    @Test func failClosedInAllModesAndAtDispatch() throws {
         try Sandbox().run { s in
             let bytes = try #require(BuiltinCatalog.resource())
             #expect(try BuiltinCatalog.reviewed(bytes).rules.count == 17)
             #expect(throws: PluginIssue.self) { try PluginValidator.personal(bytes) }
-            for mode in [true, false] {
+            for mode in [ScanRequest.Mode.caches, .leftovers, .combined] {
                 for raw in [nil, Data(), bytes + Data([32])] {
                     let discovery = Discovery()
-                    let set = RuleResolver.resolve(leftovers: mode, discovery: discovery, home: s.root,
+                    let set = RuleResolver.resolve(mode: mode, discovery: discovery, home: s.root,
                                                    tmp: s.root, inventory: AppInventory(), resource: raw)
                     #expect(set.visible.isEmpty && set.constraints.isEmpty)
                     #expect(discovery.gaps.contains(.catalog))
@@ -141,7 +141,7 @@ extension CatalogParityTests {
             let entry = try Review.inspect(rule, activity: inactive)
             var raw: Data? = bytes
             let coordinator = TrashCoordinator(journal: s.journal, rules: { _ in
-                let set = RuleResolver.resolve(leftovers: false, discovery: Discovery(), home: s.root,
+                let set = RuleResolver.resolve(mode: .caches, discovery: Discovery(), home: s.root,
                                                tmp: s.root, inventory: AppInventory(), resource: raw)
                 return set.visible + set.constraints
             }, activity: { inactive }, beforeFinalCheck: { raw = nil }, move: { _ in

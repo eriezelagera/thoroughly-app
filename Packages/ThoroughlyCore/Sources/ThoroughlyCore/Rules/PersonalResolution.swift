@@ -1,6 +1,16 @@
 import Darwin
 import Foundation
 
+extension stat {
+    // Copies can preserve both creation and modification dates. A recent inode change vetoes a match.
+    var pluginCreatedOrChanged: Date? {
+        guard st_birthtimespec.tv_sec > 0, st_ctimespec.tv_sec > 0 else { return nil }
+        let birth = Double(st_birthtimespec.tv_sec) + Double(st_birthtimespec.tv_nsec) / 1e9
+        let change = Double(st_ctimespec.tv_sec) + Double(st_ctimespec.tv_nsec) / 1e9
+        return Date(timeIntervalSince1970: max(birth, change))
+    }
+}
+
 /// Read-only evidence. A match cannot be submitted to SelectionPlan or TrashCoordinator.
 struct PersonalMatch {
     let ruleID: String
@@ -57,7 +67,8 @@ extension RuleResolver {
                     try PathSafety.validate(before, device: parent.device)
                     let modified = Date(timeIntervalSince1970: Double(before.st_mtimespec.tv_sec)
                                         + Double(before.st_mtimespec.tv_nsec) / 1e9)
-                    guard now.timeIntervalSince(modified) >= Double(rule.minimumAgeDays * 86400) else { continue }
+                    guard DiscoveryScope.File.matchesAge(createdOrChanged: before.pluginCreatedOrChanged, modified: modified,
+                                                         days: rule.minimumAgeDays, at: now) else { continue }
                     try PathSafety.withTarget(url, regular: true) { _, fileChain in
                         guard fileChain.last == PathSafety.Identity(before, target: true),
                               fileChain.dropLast().last == PathSafety.Identity(try directoryStat(fd)),

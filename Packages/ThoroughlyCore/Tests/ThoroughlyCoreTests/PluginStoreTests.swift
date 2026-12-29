@@ -36,6 +36,41 @@ struct PluginStoreTests {
         }
     }
 
+    @Test func bundledGroupCommitsOnceOrLeavesAllRulesUnchanged() async throws {
+        try await fixture { root, store in
+            let original = await store.load()
+            let bundle = "com.apple.dt.xcode"
+            func group(_ state: PluginStore.State) -> [PluginStore.Item] {
+                state.items.filter { $0.bundledApplicationID?.lowercased() == bundle }
+            }
+            let rules = group(original)
+            try #require(rules.count == 3)
+            let mixed = try await store.setEnabled(false, id: rules[0].id, in: original)
+            let off = try await store.setEnabled(false, bundledGroup: group(mixed), in: mixed)
+            #expect(group(off).allSatisfy { !$0.enabled })
+            let ids = Set(rules.map(\.id))
+            #expect(off.items.filter { !ids.contains($0.id) } == original.items.filter { !ids.contains($0.id) })
+            #expect(await PluginStore(home: root).load() == off)
+
+            let other = try #require(off.items.first { $0.bundledApplicationID?.lowercased() != bundle })
+            for invalid in [Array(group(off).dropLast()), group(off) + [other], rules] {
+                await #expect(throws: Check.changed) {
+                    try await store.setEnabled(true, bundledGroup: invalid, in: off)
+                }
+            }
+            await #expect(throws: Check.changed) {
+                try await store.setEnabled(true, bundledGroup: group(mixed), in: mixed)
+            }
+            let failing = PluginStore(home: root, beforeReplace: { throw POSIXError(.ENOSPC) })
+            await #expect(throws: (any Error).self) {
+                try await failing.setEnabled(true, bundledGroup: group(off), in: off)
+            }
+            #expect(await store.load() == off)
+            let on = try await store.setEnabled(true, bundledGroup: group(off), in: off)
+            #expect(on.items == original.items)
+        }
+    }
+
     @Test func immutableIdentityAndReadOnlyRecovery() async throws {
         try await fixture { root, store in
             let initial = await store.load()
@@ -78,7 +113,9 @@ struct PluginStoreTests {
 
 extension PluginStoreTests {
     @Test func previewRequiresExactReviewAndRestartKeepsOnlyLockedMatches() async throws {
-        try await fixture { root, store in
+        try await fixture { root, _ in
+            let store = PluginStore(home: root, discovery: .init(inventory: { _ in .init(installations: []) },
+                                                                   clock: { PaperStudio.observed }))
             let initial = await store.load()
             let app = root.appendingPathComponent("Studio.app")
             try FileManager.default.createDirectory(at: app.appendingPathComponent("Contents"), withIntermediateDirectories: true)
@@ -90,10 +127,11 @@ extension PluginStoreTests {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let file = folder.appendingPathComponent("preview.heic")
             try Data("untouched".utf8).write(to: file)
+            try FileManager.default.setAttributes([.modificationDate: PaperStudio.observed], ofItemAtPath: file.path)
             var draft = PluginDocument.draft(example: true)
             let zero = try await store.preview(draft, app: app, in: initial)
             #expect(zero.matches.isEmpty)
-            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 0)], ofItemAtPath: file.path)
+            try FileManager.default.setAttributes([.creationDate: Date(timeIntervalSince1970: 1000), .modificationDate: Date(timeIntervalSince1970: 1000)], ofItemAtPath: file.path)
             await #expect(throws: (any Error).self) { try await store.save(draft, reviewed: zero, replacing: nil) }
             let preview = try await store.preview(draft, app: app, in: initial)
             #expect(preview.matches.count == 1)
@@ -105,7 +143,7 @@ extension PluginStoreTests {
             #expect(relaunched == saved)
             let discovery = Discovery()
             let base = RuleResolver(visible: [], constraints: [])
-            let result = try relaunched.applying(to: base, request: ScanRequest(), home: root, discovery: discovery)
+            let result = try relaunched.applying(to: base, request: ScanRequest(now: PaperStudio.observed), home: root, discovery: discovery)
             let snapshot = ScanSnapshot.build(rules: result.visible, activity: inactive, constraints: result.constraints)
             #expect(snapshot.entries.count == 1 && snapshot.entries.allSatisfy { !$0.selectable })
             #expect(snapshot.entries.allSatisfy { !$0.independent && $0.rule.reviewOnly })
@@ -113,7 +151,7 @@ extension PluginStoreTests {
             let otherApp = root.appendingPathComponent("Other.app")
             try FileManager.default.copyItem(at: app, to: otherApp)
             for (drop, count) in [(app, 1), (otherApp, 0)] {
-                let request = ScanRequest(dropped: drop, confirmedInventory: true)
+                let request = ScanRequest(dropped: drop, now: PaperStudio.observed, confirmedInventory: true)
                 let resolved = try relaunched.applying(to: base, request: request, home: root, discovery: Discovery())
                 let filtered = Review.inventory(request, activity: inactive) { _ in resolved }
                 #expect(filtered.entries.count == count)
@@ -121,7 +159,7 @@ extension PluginStoreTests {
             }
             let overlap = Rule("Protected", "Test", folder, "Recovery", reviewOnly: true)
             let protected = try relaunched.applying(to: RuleResolver(visible: [overlap], constraints: []),
-                                                     request: ScanRequest(), home: root, discovery: Discovery())
+                                                     request: ScanRequest(now: PaperStudio.observed), home: root, discovery: Discovery())
             #expect(!EligibilityPolicy.permits(overlap, among: protected.visible + protected.constraints))
             let disabled = try await store.setEnabled(false, id: original.id, in: saved)
             let empty = try disabled.applying(to: base, request: ScanRequest(), home: root, discovery: Discovery())

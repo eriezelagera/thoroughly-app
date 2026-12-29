@@ -30,6 +30,28 @@ private actor RecordingProvider: InsightProvider {
 
 @MainActor
 final class InsightConsentTests: XCTestCase {
+    func testApplicationDomainUsesStandardDefaultsWithoutOpeningANamedSuite() throws {
+        let appID = try XCTUnwrap(Bundle.main.bundleIdentifier)
+        XCTAssertTrue(InsightConsent.store(for: appID) === UserDefaults.standard)
+        XCTAssertFalse(InsightConsent.store(for: domain) === UserDefaults.standard)
+    }
+
+    func testUnavailableStoreKeepsInspectionOffline() async throws {
+        let provider = RecordingProvider()
+        let consent = InsightConsent(domain: "", provider: provider)
+        XCTAssertNil(InsightConsent.store(for: ""))
+        XCTAssertFalse(consent.enabled)
+        consent.setEnabled(true)
+        consent.refresh()
+        let input = try XCTUnwrap(facts.input(for: .explain))
+        consent.start(input, for: UUID())
+        await consent.waitForResponse()
+        XCTAssertFalse(consent.enabled)
+        XCTAssertFalse(input.offlineExplanation.isEmpty)
+        let requests = await provider.requests
+        XCTAssertTrue(requests.isEmpty)
+    }
+
     func testSettingsDistinguishConsentFromModelAvailability() async {
         defer { preferences.removePersistentDomain(forName: domain) }
         for (failure, expected) in [(InsightFailure?.none, "Ready"), (.downloading, "Setting up"), (.service, "Unavailable")] {
@@ -77,6 +99,26 @@ final class InsightConsentTests: XCTestCase {
         XCTAssertFalse(InsightConsent(domain: domain, provider: provider).enabled)
         preferences.set("old-disclosure", forKey: InsightConsent.key)
         XCTAssertFalse(InsightConsent(domain: domain, provider: provider).enabled)
+    }
+
+    func testRetiredScanBlocksDispatchAndPublication() async throws {
+        defer { preferences.removePersistentDomain(forName: domain) }
+        let provider = RecordingProvider()
+        let consent = InsightConsent(domain: domain, provider: provider)
+        consent.setEnabled(true)
+        let input = try XCTUnwrap(facts.input(for: .explain))
+        let id = UUID()
+        consent.start(input, for: id, isCurrent: { false })
+        await consent.waitForResponse()
+        let skipped = await provider.requests
+        XCTAssertTrue(skipped.isEmpty)
+        var checks = 0
+        consent.start(input, for: id, isCurrent: { checks += 1; return checks == 1 })
+        await consent.waitForResponse()
+        let requests = await provider.requests
+        XCTAssertEqual(requests.count, 1)
+        XCTAssertNil(consent.answer(for: id))
+        XCTAssertFalse(consent.running(id))
     }
 
     func testLateCallbacksAndTimeout() async throws {

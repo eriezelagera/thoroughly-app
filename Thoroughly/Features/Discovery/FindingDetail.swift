@@ -22,6 +22,10 @@ struct FindingDetail: View {
     }
 
     var body: some View {
+        let matches = folder.canInclude ? session.age.map { days in
+            folder.files.filter { $0.matchesAge(days: days, at: observed) }
+        } : nil
+        let ageSummary = matches.map { String(localized: "\($0.count) of \(folder.files.count) files meet the age rule") }
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 if folder.canInclude {
@@ -35,7 +39,9 @@ struct FindingDetail: View {
                         Image(systemName: "folder.fill").font(.title).foregroundStyle(.tint)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(verbatim: folder.name).font(.headline).lineLimit(1).truncationMode(.middle)
-                            if let newest = folder.files.map(\.modified).max() {
+                            if let ageSummary {
+                                Text(verbatim: ageSummary).foregroundStyle(.secondary)
+                            } else if let newest = folder.files.map(\.modified).max() {
                                 Text("\(folder.files.count) files · \(age(newest))").foregroundStyle(.secondary)
                             } else { Text("No direct files").foregroundStyle(.secondary) }
                         }
@@ -43,12 +49,14 @@ struct FindingDetail: View {
                         if !folder.canInclude {
                             Text(folder.reason == .protected ? "Protected" : "Unverified").foregroundStyle(.secondary)
                         }
-                        Text(verbatim: reviewSize(folder.length)).font(.headline).monospacedDigit()
+                        Text(verbatim: reviewSize(matches?.reduce(0) { $0 + $1.length } ?? folder.length))
+                            .font(.headline).monospacedDigit()
                         Image(systemName: expanded ? "chevron.down" : "chevron.right").foregroundStyle(.secondary)
                     }.contentShape(Rectangle())
                 }.buttonStyle(.plain)
                     .accessibilityLabel("Inspect \(folder.name)")
-                    .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+                    .accessibilityValue(Text(verbatim: [String(localized: expanded ? "Expanded" : "Collapsed"), ageSummary]
+                        .compactMap { $0 }.joined(separator: ", ")))
             }
             if expanded { details }
         }.padding(.vertical, 14)
@@ -86,6 +94,9 @@ struct FindingDetail: View {
                 HStack {
                     Text(verbatim: file.url.pathExtension)
                     Text(verbatim: age(file.modified))
+                    if folder.canInclude, let days = session.age, !file.matchesAge(days: days, at: observed) {
+                        Text("Excluded by age").foregroundStyle(.secondary)
+                    }
                     Spacer()
                     Text("Length \(reviewSize(file.length)) · Allocated \(reviewSize(file.allocated))")
                 }.font(.caption).foregroundStyle(.secondary)

@@ -10,7 +10,9 @@ The bindings suite also renders the native review content in a narrow dark windo
 
 The fixture replaces the app preference domain and provider. The unhosted bindings suite checks stale replies, timeouts, model failures, opt-out, restart and Paper Studio authority with AI on and off. The Fixture plan includes `ResultExplanationUITests` for disclosure, source, accessible annotation, disable and unavailable states. Check spoken VoiceOver separately.
 
-The Core test `AppleInsightTests` stays disabled by default. For an explicitly approved on-device run only, scope `THOROUGHLY_SYNTHETIC_AFM=I_AGREE_SYNTHETIC_ONLY` to a single Swift test invocation with `--filter AppleInsightTests`. Use a compatible Mac with its existing settings and no user data. Expect six bounded observations on generated Paper Studio folders, uncertainty on Recovery and Staging and no tools. Record unavailable and failed cases separately. Do not change Apple Intelligence settings or the app’s consent for this check.
+`GeneratedExplainUITests` sends synthetic Safari and Paper Studio replies through the normal validator. It checks corrected punctuation, offline text after a mismatched reply, and cancellation followed by a late answer and an explicit retry. Run these with the isolated Fixture plan. Keep all live opt-ins unset.
+
+The Core test `AppleInsightTests` stays disabled by default. For an explicitly approved on-device run only, scope `THOROUGHLY_SYNTHETIC_AFM=I_AGREE_SYNTHETIC_ONLY` to a single Swift test invocation with `--filter AppleInsightTests`. Use a compatible Mac with its existing settings and no user data. Expect a generated Safari image summary and six observations on generated Paper Studio folders, including generated preview prose, uncertainty on Recovery and Staging and no tools. Record unavailable and failed cases separately. Do not change Apple Intelligence settings or the app’s consent for this check.
 
 Use `Tests/Fixtures/build-empty.command --bindings` for an unhosted native XCTest result bundle. It builds the same ReviewModel, selection, inspection coordinator and confirmation view against a private scanner, picker and recording adapter. It never opens the system chooser. The optional second argument is a fresh absolute result path.
 
@@ -19,7 +21,7 @@ app="$(Tests/Fixtures/build-empty.command)"
 open -n "$app"
 ```
 
-Verify the fixture identity `local.thoroughly.EmptyFixture`. Scan all for an empty list and disabled Review. Return Home and try App Leftovers for an incomplete scan. Quit between launches.
+Verify the fixture identity `local.thoroughly.EmptyFixture`. Choose **Scan My Mac** for an empty list and disabled Review. Use separate launches with `--partial` for incomplete coverage and `--combined` for synthetic cache and leftover sections.
 
 ```sh
 open -n "$app" --args --journal "$(uuidgen)" --rows
@@ -38,7 +40,7 @@ Run `Tests/Fixtures/build-empty.command --check` to persist, reopen and dismiss 
 
 ### Offline discovery
 
-The isolated Fixture plan runs `DiscoveryUITests` with a fresh journal UUID and `--discovery`. Its host supplies a generated Paper Studio installation, fixed clock, sparse files, isolated registry and synthetic registration. It never opens an OS picker. The normal UI target skips this test. The cold launch uses the same UUID and resolves saved rules against the generated cache. Verify both matching filenames, empty cleanup selection and disabled Review. The 1,100 MB figure measures file lengths. Allocated space can be much smaller.
+The isolated Fixture plan runs `DiscoveryUITests` with a fresh journal UUID and `--discovery`. Choose **Discover App…** in Cleaning Plugins. The fixture supplies a generated Paper Studio installation, fixed clock, sparse files, isolated registry and synthetic registration. It never opens an OS picker. The normal UI target skips this test. The cold launch uses the same UUID and resolves saved rules against the generated cache. Verify both matching filenames, empty cleanup selection and disabled Review. The 1,100 MB figure measures file lengths. Allocated space can be much smaller.
 
 ### Existing review scenarios
 

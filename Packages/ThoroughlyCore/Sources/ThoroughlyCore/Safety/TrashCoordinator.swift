@@ -15,10 +15,13 @@ struct TrashCoordinator {
     var permitsRemoval: (URL) -> Bool = AccessDecision.canRemove
     let move: (URL) throws -> URL?
 
-    func run(_ rows: [Entry]) throws -> Receipt {
+    func run(_ rows: [Entry], exclusions: ReviewExclusions?) throws -> Receipt {
         try journal.exclusive { store in
             if let prior = try store.read() { return prior }
             guard !rows.isEmpty, Set(rows.map(\.id)).count == rows.count else { throw Check.unsafe }
+            if let exclusions {
+                guard !exclusions.needsRepair, rows.allSatisfy({ $0.admittedBy == exclusions }) else { throw Check.changed }
+            }
             var receipt = Receipt(rows)
             try store.write(receipt)
             for (i, entry) in rows.enumerated() {

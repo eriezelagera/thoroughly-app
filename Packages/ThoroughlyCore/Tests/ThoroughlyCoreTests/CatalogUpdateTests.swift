@@ -15,7 +15,8 @@ extension SignedSample {
             guard url.absoluteString == expected else { throw URLError(.badURL) }
             return badAsset ? Data([1]) : asset
         }
-        return PluginStore(home: home, client: client, beforeReplace: beforeReplace)
+        let discovery = DiscoveryCoordinator(inventory: { _ in .init(installations: []) }, clock: { PaperStudio.observed })
+        return PluginStore(home: home, discovery: discovery, client: client, beforeReplace: beforeReplace)
     }
 }
 
@@ -35,7 +36,7 @@ struct CatalogUpdateTests {
         for type in ["png", "heic"] {
             let file = folder.appendingPathComponent("sample." + type)
             try Data("fixture".utf8).write(to: file)
-            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 0)], ofItemAtPath: file.path)
+            try FileManager.default.setAttributes([.creationDate: Date(timeIntervalSince1970: 1000), .modificationDate: Date(timeIntervalSince1970: 1000)], ofItemAtPath: file.path)
         }
         try await test(root, app, sample.store(root))
     }
@@ -51,7 +52,7 @@ struct CatalogUpdateTests {
             let first = try #require(one.items.last)
             #expect(first.source == .community)
             let base = RuleResolver(visible: [], constraints: [])
-            let inventory = try one.applying(to: base, request: ScanRequest(), home: root, discovery: Discovery())
+            let inventory = try one.applying(to: base, request: ScanRequest(now: PaperStudio.observed), home: root, discovery: Discovery())
             #expect(inventory.visible.count == 1 && inventory.visible.allSatisfy(\.reviewOnly))
             #expect(inventory.visible[0].explanation.source.contains("Community"))
             let update = try sample.store(root, sequence: 2, versions: 2)
@@ -200,7 +201,7 @@ extension CatalogUpdateTests {
             #expect(final.revoked("community.paper"))
             let transfer = try await revoke.remove("personal.copy", in: final)
             let policies = try transfer.applying(to: RuleResolver(visible: [], constraints: []),
-                request: ScanRequest(), home: root, discovery: Discovery())
+                request: ScanRequest(now: PaperStudio.observed), home: root, discovery: Discovery())
             #expect(policies.visible.isEmpty)
             #expect(policies.constraints.contains { $0.url.lastPathComponent == "Thumbnails" })
             #expect(await legacy.load().readOnly)

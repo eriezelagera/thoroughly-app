@@ -23,6 +23,83 @@ final class ReceiptSession {
     }
 }
 
+enum ReviewHotkey: String, CaseIterable {
+    case primary, search, rescan, app, type, location, clearFilters, selectAll, clear
+
+    var standard: String {
+        switch self {
+        case .primary: "⌘↩"
+        case .search: "⌘F"
+        case .rescan: "⌘R"
+        case .app: "⌘1"
+        case .type: "⌘2"
+        case .location: "⌘3"
+        case .clearFilters: "⇧⌘F"
+        case .selectAll: "⌘A"
+        case .clear: "⇧⌘A"
+        }
+    }
+
+    // The same canonical format is used for recording, display and existing preferences.
+    static func chord(_ key: KeyEquivalent, _ modifiers: EventModifiers) -> String {
+        var value = ""
+        if modifiers.contains(.control) { value += "⌃" }
+        if modifiers.contains(.option) { value += "⌥" }
+        if modifiers.contains(.shift) { value += "⇧" }
+        if modifiers.contains(.command) { value += "⌘" }
+        return value + (key == .return ? "↩" : String(key.character).uppercased())
+    }
+
+    func accepts(_ value: String) -> Bool {
+        if value.isEmpty || value == standard { return true }
+        guard let key = value.last, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789↩".contains(key) else { return false }
+        switch value.dropLast() {
+        case "⌘": return !"ACFHMNOPSQTVWXZ".contains(key)
+        case "⇧⌘": return !"AHNQSTWZ345".contains(key)
+        case "⌥⌘": return !"DHMW".contains(key)
+        case "⌃⇧", "⌃⌥", "⌃⌥⇧", "⌃⌘", "⌃⇧⌘", "⌥⇧⌘", "⌃⌥⌘", "⌃⌥⇧⌘": return true
+        default: return false
+        }
+    }
+}
+
+struct ReviewHotkeys: Equatable {
+    private(set) var overrides: [String: String] = [:]
+
+    init(_ preferences: UserDefaults? = nil) {
+        guard let saved = preferences?.dictionary(forKey: "reviewHotkeys") as? [String: String] else { return }
+        let keys = ReviewHotkey.allCases.map { saved[$0.rawValue] ?? $0.standard }.filter { !$0.isEmpty }
+        guard Set(keys).count == keys.count, saved.allSatisfy({ name, key in
+            ReviewHotkey(rawValue: name)?.accepts(key) == true
+        }) else { return }
+        overrides = saved
+    }
+
+    subscript(action: ReviewHotkey) -> String {
+        get { overrides[action.rawValue] ?? action.standard }
+        set {
+            guard action.accepts(newValue), available(newValue, for: action) else { return }
+            overrides[action.rawValue] = newValue == action.standard ? nil : newValue
+        }
+    }
+
+    func available(_ key: String, for action: ReviewHotkey) -> Bool {
+        key.isEmpty || !ReviewHotkey.allCases.contains { $0 != action && self[$0] == key }
+    }
+
+    func shortcut(_ action: ReviewHotkey) -> KeyboardShortcut? {
+        let value = self[action]
+        guard let last = value.lowercased().last else { return nil }
+        let key: KeyEquivalent = last == "↩" ? .return : KeyEquivalent(last)
+        var modifiers: EventModifiers = []
+        if value.contains("⌃") { modifiers.insert(.control) }
+        if value.contains("⌘") { modifiers.insert(.command) }
+        if value.contains("⇧") { modifiers.insert(.shift) }
+        if value.contains("⌥") { modifiers.insert(.option) }
+        return KeyboardShortcut(key, modifiers: modifiers)
+    }
+}
+
 @MainActor @Observable
 final class ReviewModel {
     enum Appearance: String {
@@ -33,19 +110,78 @@ final class ReviewModel {
     }
 
     private let preferences: UserDefaults?
+    var hotkeys: ReviewHotkeys {
+        didSet { preferences?.set(hotkeys.overrides, forKey: "reviewHotkeys") }
+    }
     var appearance: Appearance {
         didSet { preferences?.set(appearance.rawValue, forKey: "appearance") }
     }
     var defaultGrouping: ReviewGrouping {
         didSet { preferences?.set(defaultGrouping.rawValue, forKey: "defaultGrouping") }
     }
-    private(set) var exclusions: Set<ScanLocation>
+    private var policy: ReviewExclusions
+    var exclusions: Set<ScanLocation> { policy.locations }
+    var resultExclusions: [ResultExclusion] { policy.rules ?? [] }
+    var invalidExclusions: Bool { policy.needsRepair }
+    var exclusionDraft: ResultExclusion?
 
     init(preferences: UserDefaults? = nil) {
         self.preferences = preferences
+        hotkeys = ReviewHotkeys(preferences)
         appearance = Appearance(rawValue: preferences?.string(forKey: "appearance") ?? "") ?? .system
         defaultGrouping = ReviewGrouping(rawValue: preferences?.string(forKey: "defaultGrouping") ?? "") ?? .app
-        exclusions = Set((preferences?.stringArray(forKey: "excludedScanLocations") ?? []).compactMap(ScanLocation.init))
+        policy = ReviewExclusions(preferences)
+    }
+
+    func saveExclusion(_ rule: ResultExclusion) {
+        guard canChangeExclusions, !invalidExclusions, selection != nil, exclusionDraft != nil,
+              rule.valid, !resultExclusions.contains(rule) else { return }
+        updateExclusions { $0.rules = resultExclusions + [rule] }
+    }
+
+    func removeExclusion(_ rule: ResultExclusion) {
+        guard !invalidExclusions, canChangeExclusions, exclusionDraft == nil, resultExclusions.contains(rule) else { return }
+        updateExclusions { $0.rules = resultExclusions.filter { $0 != rule } }
+    }
+
+    func resetInvalidExclusions() {
+        guard invalidExclusions, canChangeExclusions else { return }
+        updateExclusions { $0.resetUnreadable() }
+    }
+
+    private func updateExclusions(_ change: (inout ReviewExclusions) -> Void) {
+        let hadResults = selection != nil
+        do {
+            try Review.withExclusionChange {
+                guard exclusionsAreCurrent() else { return }
+                var updated = policy
+                change(&updated)
+                if let preferences { try updated.saveChanges(from: policy, in: preferences) }
+                policy = updated
+                home()
+                if hadResults { notice = String(localized: "Scan exclusions changed. Start a new scan.") }
+            }
+        } catch {
+            home()
+            notice = String(localized: "Couldn’t save exclusions. Check for another open copy or an outstanding receipt.")
+        }
+    }
+
+    /// Reuse the exclusion check before sending scan facts and before publishing an answer.
+    func acceptsInsight(for scan: UUID?) -> Bool {
+        guard idle, !reviewing, let scan, selection?.snapshot.request.generation == scan else { return false }
+        return exclusionsAreCurrent()
+    }
+
+    private func exclusionsAreCurrent() -> Bool {
+        guard let preferences else { return true }
+        let latest = ReviewExclusions(preferences)
+        guard policy != latest else { return true }
+        policy = latest
+        cancel()
+        home()
+        notice = String(localized: "Scan exclusions changed. Start a new scan.")
+        return false
     }
 
     var canChangeExclusions: Bool {
@@ -53,12 +189,10 @@ final class ReviewModel {
     }
 
     func exclude(_ location: ScanLocation, enabled: Bool) {
-        guard canChangeExclusions, exclusions.contains(location) != enabled else { return }
-        let hadResults = selection != nil
-        home()
-        if enabled { exclusions.insert(location) } else { exclusions.remove(location) }
-        preferences?.set(exclusions.map(\.rawValue).sorted(), forKey: "excludedScanLocations")
-        if hadResults { notice = String(localized: "Scan exclusions changed. Start a new scan.") }
+        guard !invalidExclusions, canChangeExclusions, exclusionDraft == nil, exclusions.contains(location) != enabled else { return }
+        updateExclusions {
+            if enabled { $0.locations.insert(location) } else { $0.locations.remove(location) }
+        }
     }
 
     enum Work { case scanning, moving, choosing }
@@ -70,7 +204,6 @@ final class ReviewModel {
     private var rescanAfterMove = false
     private var closingDuringMove = false
     private(set) var work: Work?
-    private(set) var leftovers = false
     private(set) var drop: URL?
     private let recovery = ReceiptSession()
     var receipt: Receipt? { recovery.record }
@@ -82,6 +215,13 @@ final class ReviewModel {
     var showingReceipt = false
     var notice: String?
     var expanded = Set<String>()
+    var showingSearch = false
+    func shortcut(_ action: ReviewHotkey) -> KeyboardShortcut? {
+        let key = hotkeys.shortcut(action)
+        // Keep Command-based resets available, leaving Control editing keys to the field editor.
+        if showingSearch && (action != .clearFilters || key?.modifiers.contains(.command) != true) { return nil }
+        return key
+    }
     var query = "" { didSet { selection?.query = query } }
     var filter: ReviewFilter = .all { didSet { selection?.filter = filter } }
     var grouping: ReviewGrouping = .app {
@@ -112,12 +252,11 @@ final class ReviewModel {
         recover()
     }
 
-    func start(leftovers: Bool = false, confirmedFilter: URL? = nil) {
+    func start(confirmedFilter: URL? = nil) {
         guard idle, !reviewing, !showingReceipt else { return }
         grouping = defaultGrouping
         access.end()
         drop = confirmedFilter
-        self.leftovers = leftovers
         rescan()
     }
 
@@ -126,7 +265,6 @@ final class ReviewModel {
         reset()
         access.end()
         drop = nil
-        leftovers = false
     }
 
     func pluginsChanged() {
@@ -151,7 +289,6 @@ final class ReviewModel {
         reset()
         access.end()
         drop = nil
-        leftovers = false
         loaded = false
         rescanAfterMove = false
     }
@@ -161,17 +298,24 @@ final class ReviewModel {
         generation = nil
         expanded.removeAll()
         details = nil
+        exclusionDraft = nil
         reviewing = false
         notice = nil
         filter = .all
+        showingSearch = false
         query = ""
     }
 
     func rescan() {
         guard idle, !showingReceipt else { return }
         reset()
+        if let preferences { policy = ReviewExclusions(preferences) }
+        guard !invalidExclusions else {
+            notice = String(localized: "Can’t read all exclusions. Reset unreadable entries in Settings before scanning.")
+            return
+        }
         work = .scanning
-        let request = ScanRequest(leftovers: leftovers, dropped: drop, inspection: access.target,
+        let request = ScanRequest(mode: drop == nil ? .combined : .caches, dropped: drop, inspection: access.target,
                                   confirmedInventory: drop != nil && access.target == nil,
                                   excludedLocations: exclusions)
         generation = request.generation
@@ -184,7 +328,7 @@ final class ReviewModel {
                 self.notice = String(localized: "Scan cancelled")
                 return
             }
-            self.selection = SelectionState(result)
+            self.selection = policy.project(result)
             self.selection?.grouping = self.grouping
             self.revalidateAccess()
         }
@@ -232,11 +376,19 @@ final class ReviewModel {
         selection?.toggleVisible(rows)
     }
 
-    func clear() { selection?.clear() }
+    func selectAll() {
+        guard mayChoose, !reviewing else { return }
+        selection?.selectAllVisible()
+    }
+
+    func clear() {
+        guard mayChoose, !reviewing, plan == nil else { return }
+        selection?.clear()
+    }
 
     func review() {
         revalidateAccess()
-        guard mayReview, selection?.freeze() != nil else { return }
+        guard mayReview, exclusionsAreCurrent(), selection?.freeze() != nil else { return }
         reviewing = true
     }
 
@@ -252,12 +404,13 @@ final class ReviewModel {
 
     func confirm(_ id: UUID) {
         revalidateAccess()
-        guard mayChoose, reviewing, plan?.generation == generation,
+        guard mayChoose, reviewing, exclusionsAreCurrent(), plan?.generation == generation,
               let frozen = selection?.consume(id) else { return }
+        let pinned = policy
         reset()
         work = .moving
         let task = Task.detached(priority: .userInitiated) {
-            Result { try Review.moveToTrash(frozen.entries) }
+            Result { try Review.moveToTrash(frozen.entries, exclusions: pinned) }
         }
         worker = Task {
             let outcome = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
@@ -270,7 +423,6 @@ final class ReviewModel {
                 self.closingDuringMove = false
                 self.access.end()
                 self.drop = nil
-                self.leftovers = false
                 self.rescanAfterMove = false
             }
             switch outcome {
@@ -284,7 +436,6 @@ final class ReviewModel {
                     // to all caches or treat the expected absence as loss of access.
                     self.access.end()
                     self.drop = nil
-                    self.leftovers = false
                     self.rescanAfterMove = false
                     self.notice = String(localized: "The inspected folder was moved to Trash. Its access session has ended.")
                 } else {

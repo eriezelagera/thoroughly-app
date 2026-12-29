@@ -3,6 +3,19 @@ import Testing
 @testable import ThoroughlyCore
 
 struct TemplateCodecTests {
+    @Test func incompleteTemplatesAreForEditingOnly() throws {
+        for example in [false, true] {
+            var document = PluginDocument.draft(example: example)
+            document.application.bundleID = ""
+            let text = try TemplateCodec.editorText(document)
+            #expect(text.contains("bundleID: \"\""))
+            if !example { #expect(text.contains("components: []")) }
+            #expect(throws: PluginIssue.self) { try TemplateCodec.decode(text) }
+            #expect(throws: PluginIssue.self) { try TemplateCodec.encode(document) }
+            #expect(throws: PluginIssue.self) { try document.json() }
+        }
+    }
+
     @Test func fullRoundTripAndLimits() throws {
         let bytes = try paper([(#""bundleID":"#, #""minimumVersion":"1.2","bundleID":"#),
                                (#""mode":"#, #""maximumOS":"34","mode":"#)])

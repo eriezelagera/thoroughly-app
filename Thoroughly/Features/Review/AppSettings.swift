@@ -18,6 +18,10 @@ struct AppSettings: View {
     @Environment(\.openWindow) private var openWindow
     @State private var showExclusions = false
     @State private var showRecovery = false
+    @State private var recording: ReviewHotkey?
+    @FocusState private var focused: ReviewHotkey?
+    @Environment(\.controlActiveState) private var active
+    @State private var problem: LocalizedStringKey?
 
     // The grouped Form can expose a DisclosureGroup's count as its only
     // action label. Give the entire header one named, keyboard-operable action.
@@ -44,6 +48,104 @@ struct AppSettings: View {
     }
 
     var body: some View {
+        TabView {
+            general.tabItem { Label("General", systemImage: "gearshape") }
+            hotkeys.tabItem { Label("Hotkeys", systemImage: "keyboard") }
+        }
+        .frame(width: 520, height: 628)
+    }
+
+    private var hotkeys: some View {
+        Form {
+            Section("Scanning") {
+                shortcut("Scan or Review", .primary)
+                shortcut("Rescan", .rescan)
+                shortcut("Search", .search)
+                shortcut("Clear Filters", .clearFilters)
+            }
+            Section("Grouping") {
+                shortcut("By App", .app)
+                shortcut("By Type", .type)
+                shortcut("By Location", .location)
+            }
+            Section("Selection") {
+                shortcut("Select All", .selectAll)
+                shortcut("Clear Selection", .clear)
+            }
+            HStack {
+                Text(problem ?? (recording == nil ? "Click a shortcut to change it." : "Press Esc to cancel."))
+                    .font(.callout).foregroundStyle(problem == nil ? Color.secondary : Color.red)
+                Spacer()
+                Button("Restore Defaults") { stopRecording(); review.hotkeys = ReviewHotkeys() }
+                    .disabled(review.hotkeys.overrides.isEmpty)
+            }
+        }.formStyle(.grouped)
+        .onChange(of: focused) { _, focus in
+            if focus != recording { stopRecording() }
+        }
+        .onChange(of: active) { _, state in
+            if state == .inactive { stopRecording() }
+        }
+        .onDisappear { stopRecording() }
+    }
+
+    private func shortcut(_ title: LocalizedStringKey, _ action: ReviewHotkey) -> some View {
+        let armed = recording == action
+        let value = review.hotkeys[action]
+        let label = armed ? Text("Press shortcut…") : value.isEmpty ? Text("Record Shortcut") : Text(verbatim: value)
+        return LabeledContent(title) {
+            ZStack(alignment: .trailing) {
+                Button {
+                    if armed { stopRecording() }
+                    else { problem = nil; recording = action; focused = action }
+                } label: {
+                    label.foregroundStyle(armed ? Color.accentColor : value.isEmpty ? Color.secondary : Color.primary)
+                        .frame(width: 154, height: 25).contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .focusable()
+                .focused($focused, equals: action)
+                .onKeyPress(phases: .down) { press in
+                    guard recording == action else { return .ignored }
+                    if press.key == .tab { stopRecording(); return .ignored }
+                    if press.key == .escape { stopRecording(); return .handled }
+                    let key = ReviewHotkey.chord(press.key, press.modifiers)
+                    if !action.accepts(key) {
+                        problem = "Use a different shortcut with ⌘ or ⌃."
+                    } else if !review.hotkeys.available(key, for: action) {
+                        problem = "Shortcut already in use."
+                    } else {
+                        review.hotkeys[action] = key
+                        stopRecording()
+                    }
+                    return .handled
+                }
+                .accessibilityLabel(Text(title))
+                .accessibilityValue(label)
+                .accessibilityIdentifier("hotkey." + action.rawValue)
+                if !value.isEmpty && !armed {
+                    Button {
+                        stopRecording()
+                        review.hotkeys[action] = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).padding(6)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text("Clear shortcut for \(Text(title))"))
+                    .accessibilityIdentifier("hotkey.clear." + action.rawValue)
+                }
+            }
+            .background(.background, in: Capsule())
+            .overlay(Capsule().stroke(armed ? Color.accentColor : Color.secondary.opacity(0.3), lineWidth: armed ? 2 : 1))
+        }
+    }
+
+    private func stopRecording() {
+        recording = nil
+        problem = nil
+    }
+
+    private var general: some View {
         Form {
             Section("General") {
                 Picker("Appearance", selection: $review.appearance) {
@@ -62,8 +164,12 @@ struct AppSettings: View {
             }
             Section("Scanning") {
                 disclosure("Excluded locations", id: "settings.exclusions", expanded: $showExclusions,
-                           count: review.exclusions.count)
+                           count: review.exclusions.count + review.resultExclusions.count)
                 if showExclusions {
+                    if review.invalidExclusions {
+                        Button("Reset Unreadable Exclusions", role: .destructive) { review.resetInvalidExclusions() }
+                            .disabled(!review.canChangeExclusions)
+                    }
                     ForEach(ScanLocation.allCases, id: \.self) { location in
                         Toggle(isOn: Binding(
                             get: { review.exclusions.contains(location) },
@@ -71,11 +177,26 @@ struct AppSettings: View {
                         )) {
                             Text(verbatim: "~/" + location.rawValue).monospaced()
                         }
-                        .disabled(!review.canChangeExclusions)
+                        .disabled(review.invalidExclusions || !review.canChangeExclusions)
                         .accessibilityIdentifier("settings.exclude." + location.rawValue)
                     }
                     Text("Checked locations stay out of cache and leftover results. Safety checks still use metadata. Discovery and plugin previews are separate.")
                         .font(.callout).foregroundStyle(.secondary)
+                    Text("Result exclusions").font(.headline)
+                    Text("Add rules from scan results. Matches are still scanned and appear locked in the Excluded filter.")
+                        .font(.callout).foregroundStyle(.secondary)
+                    ForEach(review.resultExclusions) { rule in
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(rule.kind.title).font(.caption).foregroundStyle(.secondary)
+                                Text(verbatim: rule.value).textSelection(.enabled)
+                            }
+                            Spacer()
+                            Button("Remove") { review.removeExclusion(rule) }
+                                .accessibilityLabel("Remove exclusion for \(rule.value)")
+                                .disabled(review.invalidExclusions || !review.canChangeExclusions || review.exclusionDraft != nil)
+                        }
+                    }
                     if !review.canChangeExclusions {
                         Text("Finish the current task, close any review or receipt, and clear your selection to change exclusions.")
                             .font(.callout)
@@ -113,7 +234,6 @@ struct AppSettings: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 520, height: 628)
     }
 }
 

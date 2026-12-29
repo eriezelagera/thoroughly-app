@@ -4,8 +4,9 @@ import XCTest
 final class DiscoveryUITests: FixtureTestCase {
     func testPaperStudioOfflineDiscoveryAndRelaunch() throws {
         let app = try fixture()
-        app.launchArguments = ["--journal", UUID().uuidString, "--discovery"]
-        launchFixture(app)
+        let arguments = ["--journal", UUID().uuidString, "--discovery"]
+        app.launchArguments = arguments
+        launchFixture(app, showingPlugins: true)
         func press(_ label: String) {
             let button = app.buttons[label].firstMatch
             XCTAssertTrue(button.waitForExistence(timeout: 5), label)
@@ -16,7 +17,8 @@ final class DiscoveryUITests: FixtureTestCase {
             XCTAssertTrue(app.staticTexts[value].firstMatch.waitForExistence(timeout: 5), value)
         }
         func capture(_ name: String) {
-            let attachment = XCTAttachment(screenshot: app.windows["review"].firstMatch.screenshot())
+            let window = app.windows["plugins"].exists ? app.windows["plugins"] : app.windows["review"]
+            let attachment = XCTAttachment(screenshot: window.firstMatch.screenshot())
             attachment.name = name
             attachment.lifetime = .keepAlways
             add(attachment)
@@ -29,7 +31,7 @@ final class DiscoveryUITests: FixtureTestCase {
         XCTAssertTrue(app.buttons["Inspect Recovery"].exists)
         XCTAssertTrue(app.buttons["Inspect Staging"].exists)
         // Count every checkbox so a mislabeled control on a locked row also fails.
-        XCTAssertEqual(app.checkBoxes.count, 2)
+        XCTAssertEqual(app.windows["plugins"].sheets.firstMatch.checkBoxes.count, 2)
         capture("Discovery findings")
         press("Inspect Recovery")
         shows("page0.autosave")
@@ -61,6 +63,9 @@ final class DiscoveryUITests: FixtureTestCase {
         app.typeKey(.delete, modifierFlags: .command)
         app.typeText("68")
         XCTAssertEqual(age.value as? String, "68")
+        let summary = app.buttons["Inspect Thumbnails"].firstMatch.value as? String
+        XCTAssertTrue(summary?.contains("1 of 3 files meet the age rule") == true)
+        capture("Age filter")
         press("Create Plugin…")
         press("Test Rule")
         shows("2 matches · Review only")
@@ -68,14 +73,20 @@ final class DiscoveryUITests: FixtureTestCase {
         press("Save Plugin")
         shows("Plugin saved")
         press("Done")
+        closeFixturePlugins(app)
         app.terminate()
+        app.launchArguments = arguments
         launchFixture(app)
-        press("Scan All Caches")
+        press("Scan My Mac")
         shows("Nothing selected")
         expand(app, "Paper Studio")
         expand(app, "Personal")
-        shows("page2.heic")
-        shows("page3.render")
+        expand(app, "RenderPreviews")
+        expand(app, "Thumbnails")
+        XCTAssertTrue(app.buttons["Get Info for page2.heic"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Get Info for page3.render"].exists)
+        XCTAssertFalse(app.buttons["Get Info for page0.heic"].exists)
+        XCTAssertFalse(app.buttons["Get Info for page1.render"].exists)
         XCTAssertTrue(app.buttons["Review…"].firstMatch.exists)
         XCTAssertFalse(app.buttons["Review…"].firstMatch.isEnabled)
         capture("Cold discovery scan")

@@ -29,13 +29,36 @@ public enum RecoveryFixture {
         ScanSnapshot(request, .complete, entries: safari())
     }
 
+    public static func inspectedInventory(_ request: ScanRequest) -> ScanSnapshot {
+        let row = sample("Preview • Covers")
+        let leaf = Leaf(id: .init(volume: 1, file: 1), url: row.rule.url.appendingPathComponent("Cover image.webp"),
+                        parents: [], fingerprint: "fixture", allocated: row.bytes)
+        let finding = Finding(leaf: leaf, app: row.appName, category: row.category, impact: row.rule.note,
+                              status: .eligible(.wholeFolder), matches: [row.rule])
+        return ScanSnapshot(request, .complete, entries: [row], findings: [finding])
+    }
+
+    public static func pathInventory(conflict: Bool = false) -> ScanSnapshot {
+        let identifiers = conflict ? ["com.paperstudio.mac", "com.example.other"] : ["com.paperstudio.mac"]
+        let rows = identifiers.map { id in
+            let folder = URL(fileURLWithPath: "/Example/Cache Files/" + id, isDirectory: true)
+            return Entry(rule: Rule("Studio", "Images", folder, "Previews", iconBundleID: id),
+                         bytes: 4096, files: 1, modified: nil, block: nil, fingerprint: Data(), chain: [])
+        }
+        return ScanSnapshot(ScanRequest(), .complete, entries: rows)
+    }
+
     static func safari() -> [Entry] {
         let sizes = [("header-background.webp", 84), ("product-gallery.avif", 56), ("thumbnail-sprite.png", 20)]
         var rows = sizes.map { name, mb in
             let url = URL(fileURLWithPath: "/Example/Safari/Website Cache/Images/" + name)
             return Entry(rule: Rule("Safari • Website Cache", "Website Cache", url,
                                     "Copies of website images. Pages may load more slowly on your next visit.",
-                                    unit: .independentFile, iconBundleID: "com.apple.Safari"),
+                                    unit: .independentFile, payload: .web,
+                                    explanation: RuleExplanation(source: "Simulated Safari example", pattern: "Website Cache · Images",
+                                        purpose: "Copies of website images.", impact: "Pages may need to download them again.",
+                                        disclaimer: "Generated example data."),
+                                    iconBundleID: "com.apple.Safari"),
                          bytes: Int64(mb) * 1_000_000, files: 1, modified: Date(timeIntervalSince1970: 1_750_000_000),
                          block: nil, fingerprint: Data(), chain: [])
         }
@@ -111,8 +134,8 @@ public enum RecoveryFixture {
     }
 
     static func discoveryInventory(_ request: ScanRequest, store: PluginStore, now: Date) -> ScanSnapshot {
-        // This fixture supports only Scan All Caches. Never widen a scoped request.
-        guard !request.leftovers, request.dropped == nil, request.inspection == nil,
+        // This fixture has no leftover rules. Never widen a scoped request.
+        guard request.mode != .leftovers, request.dropped == nil, request.inspection == nil,
               !request.confirmedInventory, request.pluginToken == nil else {
             return ScanSnapshot(request, .failed(.unavailable))
         }
@@ -129,7 +152,44 @@ public enum RecoveryFixture {
         } catch { return ScanSnapshot(request, .failed(.unavailable)) }
     }
 
-    public static func inventory(_ request: ScanRequest) -> ScanSnapshot {
+    private static func webInventory(_ request: ScanRequest) -> ScanSnapshot {
+        guard let catalog = try? BuiltinCatalog.reviewed(BuiltinCatalog.resource()) else {
+            return ScanSnapshot(request, .failed(.catalog))
+        }
+        var entries = [Entry]()
+        var findings = [Finding]()
+        for item in catalog.rules where ["codex-cache", "steam-cache"].contains(item.id) {
+            let rule = item.resolve(home: URL(fileURLWithPath: "/Example", isDirectory: true), version: catalog.version)
+            let prefix = item.id == "steam-cache" ? "Cache_Data/" : ""
+            let names = ["index", "index-dir/the-real-index", "0123456789abcdef_0"]
+            var row = Entry(rule: rule, bytes: 12288, files: names.count, modified: nil,
+                            block: "Protected", fingerprint: Data(), chain: [])
+            row.accessState = .protected
+            row.subdirectories = [rule.id + "/" + prefix + "index-dir"]
+            if !prefix.isEmpty { row.subdirectories.append(rule.id + "/Cache_Data") }
+            entries.append(row)
+            for name in names {
+                let leaf = Leaf(id: .init(volume: 1, file: ino_t(findings.count + 1)),
+                                url: rule.url.appendingPathComponent(prefix + name),
+                                parents: [], fingerprint: "fixture", allocated: 4096)
+                findings.append(Finding(leaf: leaf, app: rule.app, category: rule.category,
+                                        impact: rule.note, status: row.status, matches: [rule]))
+            }
+        }
+        return ScanSnapshot(request, .partial([.inventory]), entries: entries, findings: findings)
+    }
+
+    public static func inventory(_ request: ScanRequest, partial: Bool = false) -> ScanSnapshot {
+        if args.contains("--web-confidence") { return webInventory(request) }
+        if args.contains("--combined") {
+            guard request.mode == .combined, request.inspection == nil, request.dropped == nil else {
+                return ScanSnapshot(request, .failed(.denied))
+            }
+            let rule = Rule("Old Studio", "Leftovers", URL(fileURLWithPath: "/Example/Library/Caches/org.example.old"),
+                            "No matching app found.", finding: "Possible leftover")
+            let old = Entry(rule: rule, bytes: 4096, files: 1, modified: nil, block: nil, fingerprint: Data(), chain: [])
+            return ScanSnapshot(request, .complete, entries: [sample("Preview"), old])
+        }
         if args.contains("--discovery") {
             return discoveryInventory(request, store: plugins, now: paper.now)
         }
@@ -143,6 +203,14 @@ public enum RecoveryFixture {
                               fingerprint: Data(), chain: [])
             return ScanSnapshot(request, .complete, entries: [entry])
         }
+        if args.contains("--observation") {
+            let url = URL(fileURLWithPath: "/Example/Studio/Images/preview.webp")
+            let rule = Rule("Studio", "Previews", url, "Example observation", reviewOnly: true, unit: .observation)
+            let file = Entry(rule: rule, bytes: 4096, files: 1, modified: nil, block: "Review only",
+                             fingerprint: Data(), chain: [])
+            return ScanSnapshot(request, .complete, entries: [file])
+        }
+        if args.contains("--inspected-file") { return inspectedInventory(request) }
         if args.contains("--safari") { return websiteInventory(request) }
         if args.contains("--access") {
             if args.contains("--revoke"), request.inspection == nil {
@@ -165,7 +233,7 @@ public enum RecoveryFixture {
                 sample("Preview"), sample("Thumbnails"), sample("Protected settings", locked: true)
             ])
         }
-        return ScanSnapshot(request, request.leftovers ? .partial([.denied]) : .complete)
+        return ScanSnapshot(request, partial || args.contains("--partial") ? .partial([.denied]) : .complete)
     }
 
     private static var journal: MoveJournal {
@@ -258,6 +326,8 @@ extension RecoveryFixture {
         return Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("plugins-" + name)
     }()
 
+    private static let agedFiles = DiscoveryCoordinator(inventory: { _ in .init(installations: []) },
+                                                       clock: { PaperStudio.observed })
     public static let plugins: PluginStore = {
         try? FileManager.default.createDirectory(at: pluginRoot, withIntermediateDirectories: false)
         if args.contains("--discovery") {
@@ -268,9 +338,9 @@ extension RecoveryFixture {
         if args.contains("--community"), args.contains("--plugins"),
            Bundle.main.bundleIdentifier == "local.thoroughly.EmptyFixture",
            UUID(uuidString: String(pluginRoot.lastPathComponent.dropFirst(8))) != nil {
-            return PluginStore(home: pluginRoot, client: try? fixtureCatalog())
+            return PluginStore(home: pluginRoot, discovery: agedFiles, client: try? fixtureCatalog())
         }
-        return PluginStore(home: pluginRoot)
+        return PluginStore(home: pluginRoot, discovery: agedFiles)
     }()
 
     private static let paper = PaperStudio(root: pluginRoot)
@@ -300,6 +370,8 @@ extension RecoveryFixture {
 
     /// Create the fixture once. A relaunch must retain the original file unchanged.
     public static func pluginExample() throws -> (URL, String) {
+        // The discovery fixture already owns the generated Paper Studio installation.
+        if args.contains("--discovery") { return (try discoveryApp(), paper.id) }
         guard Bundle.main.bundleIdentifier != "local.thoroughly.EmptyFixture" || args.contains("--plugins"),
               UUID(uuidString: String(pluginRoot.lastPathComponent.dropFirst(8))) != nil else { throw Check.unsafe }
         _ = plugins
@@ -316,7 +388,7 @@ extension RecoveryFixture {
                 .write(to: app.appendingPathComponent("Contents/Info.plist"), options: .withoutOverwriting)
             try fm.createDirectory(at: folder, withIntermediateDirectories: true)
             try Data("generated preview".utf8).write(to: file, options: .withoutOverwriting)
-            try fm.setAttributes([.modificationDate: Date(timeIntervalSince1970: 0)], ofItemAtPath: file.path)
+            try fm.setAttributes([.creationDate: Date(timeIntervalSince1970: 1000), .modificationDate: Date(timeIntervalSince1970: 1000)], ofItemAtPath: file.path)
         }
         return (app, "com.paperstudio.mac")
     }
@@ -328,7 +400,7 @@ extension RecoveryFixture {
         _ = plugins
         let root = pluginRoot.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
-        return PluginStore(home: root, client: try fixtureCatalog(root))
+        return PluginStore(home: root, discovery: agedFiles, client: try fixtureCatalog(root))
     }
 
     /// Keep only the generated public key across the offline relaunch.

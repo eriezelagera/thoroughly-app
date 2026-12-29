@@ -10,15 +10,11 @@ struct DiscoveryWindow: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let problem = manager.problem {
-                Label(problem, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange).padding().textSelection(.enabled)
-            }
             if let draft = manager.draft {
                 PluginEditor(draft: draft, manager: manager).disabled(manager.busy)
             } else if manager.savedDiscovery {
                 ContentUnavailableView("Plugin saved", systemImage: "checkmark.circle",
-                    description: Text("Scan All Caches to see matching files. Edit or disable this plugin in Cleaning Plugins."))
+                    description: Text("Choose Scan My Mac to see matches. Edit or disable this plugin in Cleaning Plugins."))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).padding()
             } else {
@@ -35,6 +31,7 @@ struct DiscoveryWindow: View {
                     start
                 }
             }
+            if let problem = manager.problem { PluginFeedback(message: problem) }
         }
         .frame(minWidth: 640, idealWidth: 680, minHeight: 530, idealHeight: 600)
         .interactiveDismissDisabled(manager.busy)
@@ -113,7 +110,7 @@ struct DiscoveryWindow: View {
             }
             Divider()
             VStack(alignment: .leading, spacing: 12) {
-                Label("Only direct files are counted. Including a folder in a scan never permits cleanup.",
+                Label("Only direct files count. Recent copies, edits and metadata changes restart the age count. Scan rules are review only.",
                       systemImage: "info.circle").font(.callout).foregroundStyle(.secondary)
                 HStack {
                     Text(session.selected.isEmpty ? "No folders selected" : "\(session.selected.count) selected")

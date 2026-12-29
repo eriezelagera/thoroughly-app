@@ -36,36 +36,42 @@ For a published version, download the universal macOS ZIP and its matching `.zip
 
 ## Understand a cache with on-device AI
 
-Wondering what might change if you clear a cache? Open a result to see its location, estimated size, last modification and the rule that found it. On supported Macs, choose **Explain this result** for a plain-language explanation or **Suggest a type** to help identify it. Available actions depend on the rule.
+Open a group or folder summary and choose **Explain** beside the category or app you’re curious about. For example, **Explain Website Cache** covers the visible website cache results. Each explanation uses only the facts all included rules allow. If the types disagree, Thoroughly won’t assume they share a purpose.
+
+For a file inside a supported cache folder, open its context menu and choose **Get Info…**, then **Explain this result**. The file view uses the scan’s existing evidence. Only the whole folder can be selected. Available actions depend on the rule.
 
 To opt in, choose **Set Up On-Device AI…** in Settings or **About on-device AI** on a result. Thoroughly uses Apple’s Foundation Models framework. You’ll need macOS 26 or later, a compatible Mac, a supported language and Apple Intelligence enabled with the model ready.
 
-The only scan details the model receives are categories, approximate sizes and time since modification. App identifiers and plugin text stay out of the request. There’s no cloud fallback.
+For supported results, **Explain** asks the on-device model to write two short English sentences about likely purpose and what may take longer to reload. Thoroughly checks the wording against the result category. Built-in explanations remain available when AI is off, unavailable or unable to provide a usable answer.
 
-Check the scan facts before deciding. AI can make mistakes, and a modification date alone can’t tell you when you last used a file. AI can’t change rules, select files or authorize cleanup.
+The model receives categories, approximate sizes and time since modification. For built-in results, Explain can also include an approximate file count and recognized formats such as compiler modules or headers. Web caches with opaque filenames get a general explanation about page resources. Names, app identifiers, plugin text, paths and contents stay out. There’s no cloud fallback. If you enabled AI before these extra details were introduced, you’ll need to opt in again.
+
+Get Info shows three separate results. **Match confidence** describes how well the evidence fits a rule. Thoroughly can recognize the Chromium cache layout in Codex and Steam from the folder structure, index files and cache entry names. **Cleanup eligibility** shows whether you can review the item for cleanup or why it’s locked. **Scan coverage** shows whether the scan finished with gaps. A protected cache can have a high match even during a partial scan.
+
+Possible leftovers and plugin observations have limited evidence. Missing information can leave the match unknown. Optional on-device explanations show the evidence for a type suggestion separately. AI can make mistakes, and a modification date alone can’t tell you when you last used a file. AI can’t change rules, select files or authorize cleanup.
 
 ## Customize your cleaning plugins
 
 Open **Cleaning Plugins** in the Direct app. Under **Installed**, expand an app to see what each bundled rule looks for. Turn individual rules on or off, search by app or rule name, or choose **Show all plugins** to include undetected apps and command-line tools. Disabling a rule hides its results and keeps its protections in place.
 
-You can create a personal plugin without writing code. Suppose an app caches HEIC previews in a `Thumbnails` folder. Here’s how to flag previews that haven’t changed in 30 days.
+You can create a personal plugin without writing code. Suppose an app caches HEIC previews in a `Thumbnails` folder. Here’s how to flag previews that have gone at least 30 days without a copy, edit or metadata change.
 
 1. Choose **Add Plugin…** and select the installed app.
 2. Enter `Thumbnails` as the cache subfolder, `heic` as the extension and `30` as the minimum age in days.
 3. Choose **Test Rule** to inspect the exact folders, matching files and possible impact. Test again after any edit.
-4. Choose **Save Plugin**, then run **Scan All Caches** to see matches.
+4. Choose **Save Plugin**, then run **Scan My Mac** to see matches.
 
 **Personal plugins are for inspection only.** Their results stay locked. Only eligible folders that pass Thoroughly’s built-in checks can enter your cleanup review.
 
 ## Discover how an app uses storage
 
-Can’t find a plugin for an app? Choose **Discover App…** or drop the app onto Thoroughly and select that option. Choose **Discover Files** to verify the app and inspect its cache and recovery metadata locally. Expand a finding to compare file sizes, disk space used and time since modification.
+Can’t find a plugin for an app? Open **Cleaning Plugins** and choose **Discover App…**, or drop the app onto Thoroughly and select that option. Choose **Discover Files** to verify the app and inspect its cache and recovery metadata locally. Expand a finding to compare file sizes, disk space used and time since modification.
 
 Discovery can turn two verified layouts into personal rules today. It recognizes `.heic` files directly inside `Thumbnails` and `.render` files directly inside `RenderPreviews`. Mixed or nested layouts, recovery drafts and protected items stay locked.
 
 With AI enabled, expand a finding and choose **Explore patterns** to compare two verified categories when available. **Use name in draft** copies an editable suggestion.
 
-To turn a pattern into a rule, select it, set a minimum age of 1–365 days and choose **Create Plugin…**. Review the draft, then choose **Test Rule** and **Save Plugin**.
+To turn a pattern into a rule, select it, set a minimum age of 1–365 days, check how many direct files meet both date checks and choose **Create Plugin…**. Review the draft, then choose **Test Rule** and **Save Plugin**.
 
 ## What stays on your Mac
 
@@ -84,19 +90,33 @@ After [building the Direct app](#build-from-source), drop **Xcode** onto the win
 
 | Start with | What you’ll see |
 | --- | --- |
-| **Scan All Caches** | Known cache locations for supported apps and developer tools, plus enabled personal matches. |
-| **App Leftovers** | Possible traces of uninstalled apps or older versions, with a reason for each match. |
+| **Scan My Mac** | Supported app and developer caches, enabled plugin matches and possible app leftovers in one review. |
+| **Cleaning Plugins → Discover App…** | Inspect an installed app and preview age-based rules for supported file patterns. |
 | **Scan and Filter** | Results matching a dropped app or folder. Thoroughly still checks other locations for conflicts. Dropping a folder only prepares a filter. |
+
+**Caches** includes older cache versions of installed apps. **App Leftovers** lists possible traces of missing apps and protected data from previous versions. An app on a disconnected drive may look missing. Search and grouping apply across both sections. Each file’s disk space counts once.
 
 The catalog includes selected caches for npm, npx, pip, Gradle, Homebrew, Steam, JetBrains Air, Codex and Xcode. The uv cache is review-only. Dropping IntelliJ IDEA or Android Studio filters for Gradle caches.
 
 Use **Command-F** to find files inside a result. The current catalog moves whole folders only. Clear the search to select an eligible folder. Removing one child in final review drops the entire folder from the plan. The [isolated Safari sample](Tests/Fixtures/README.md) demonstrates individual file selection with generated data only.
 
+## Exclude results
+
+Clear your selection, then Control-click an app group or folder to exclude it. For a pattern, choose **New Exclusion…** in results. A filename such as `*.webp` matches anywhere. A full path such as `*/Images/*` matches the entire path. Matching ignores case and `*` can span folders. The preview checks all results in this scan, including hidden rows. An app group rule covers every result with that group name.
+
+Saving or removing an exclusion clears the scan. On the next scan, matches stay locked under **Excluded**. One matching child protects the entire cleanup folder. Thoroughly still scans metadata to check for matches. Manage these rules and the separate scan location switches in **Settings → Excluded locations**.
+
 ## Review and recover
 
 If Thoroughly stopped during cleanup, [check the receipt and both locations in Finder](docs/recovery.md) before doing anything else. A failed move can leave the outcome unconfirmed.
 
-1. **Inspect.** Results start **By App**. Choose **By Type** or open the filter menu for **By Location**. Search by name or path. Expand a category to inspect its folders and files. The info button explains the rule, impact and any lock.
+In **Settings → Hotkeys**, click a shortcut or **Record Shortcut** and press the keys you want. Press **Esc** to cancel or click **×** to clear a shortcut. To swap two keys, free one first. **Restore Defaults** resets only the shortcuts.
+
+Use **⌘Return** to scan from Home or open Review with your selection. Click anywhere on an expandable row to open or close it. Checkboxes and info buttons work independently. **⌘1**, **⌘2** and **⌘3** switch between app, type and location. **⇧⌘F** clears the search and resets the filter to All Items.
+
+**Select All** (**⌘A**) adds eligible results that match the current filters. In the search field, **⌘A** selects text. **Clear** (**⇧⌘A**) deselects everything, including hidden results. A partial scan disables Select All. Moving anything to Trash still requires explicit confirmation.
+
+1. **Inspect.** Switch between **By App**, **By Type** and **By Location** in the toolbar. Search by name or path. Open the info button on a group or folder to review the matching paths, sizes, confidence and locked items. Control-click an entry and choose **Get Info** for the same details.
 2. **Select.** A group checkbox selects only available targets matching the current filter. Partial scans disable group selection. The footer counts files, bytes and hidden targets. Changing views preserves your choices. A new scan or returning to the drop view clears them.
 3. **Review.** Choose **Review…** to see every selected path, including rows hidden by filters. Cancel to revise the list or confirm **Move to Trash**. Thoroughly repeats its safety checks before each move.
 4. **Check the receipt.** Closing the window asks Thoroughly to stop remaining moves. A move already in progress may finish. The receipt shows what moved, what was skipped and why, and what never started. If a move is unconfirmed, check both the original folder and Trash in Finder. Use **Put Back** only if the original is missing. Compare any recreated folder before restoring.
@@ -128,6 +148,12 @@ If a scan cannot inspect a folder, you can keep reviewing the other results.
 **Grant Access** appears only when Thoroughly can identify a supported folder safely. Choose that exact folder for a new, unselected inspection. You can cancel or skip. Thoroughly keeps no saved folder grant. macOS controls its own permissions. Any move still requires review and confirmation.
 
 ## Manage and share plugins
+
+Click a bundled app’s name to show or hide its rules. The app’s info button summarizes each rule and whether it’s enabled. Control-click a rule and choose **Get Info** for details.
+
+In **Browse**, use the switch beside a bundled app to change all its rules together, even when searching for one rule. If only some rules are on, the first click turns them all on. Expand the app to change just one rule.
+
+**Add Plugin…** opens an editor sheet. Test the rule and review the preview before saving. Cancel closes the sheet without saving.
 
 Plugins describe matching rules without running scripts. You can edit, disable or remove a personal plugin without touching its cache. Changing plugin settings clears the current review. You can review a previous revision and save it as a new version.
 
