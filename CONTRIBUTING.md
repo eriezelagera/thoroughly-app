@@ -96,6 +96,8 @@ Review `git status --short`, `git diff --cached` and `git diff --cached --check`
 
 Open a pull request against `main` from a topic branch. Describe the change, how you tested it and any checks you skipped. Use generated examples and redact personal information.
 
+Follow the [branch and commit conventions](docs/agent/shipping.md#branches-and-commits). Use the same format for the [PR title](docs/agent/shipping.md#pull-request-titles), for example `fix(review): restore focus after cancellation 🐈`. Check it locally with `python3 Scripts/check_pr_title.py "$title"` and confirm GitHub saved the exact title.
+
 - **Waiting for approval?** A maintainer must approve workflow runs for all outside contributors submitting from forks. You can wait for review without pushing another commit.
 - **Ready to merge?** Keep your branch up to date with `main` and resolve review conversations. **Core tests and Direct build** must pass for changes to the app, Core package or tests, plugin JSON, build inputs or the [workflow](.github/workflows/ci.yml). A lightweight check skips the Mac job for unrelated changes such as documentation or PR templates.
 
