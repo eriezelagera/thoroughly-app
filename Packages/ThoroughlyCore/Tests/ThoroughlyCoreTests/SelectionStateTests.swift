@@ -2,6 +2,110 @@ import Foundation
 import Testing
 @testable import ThoroughlyCore
 
+private func writeCache(_ names: [String], in root: URL) throws {
+    for name in names {
+        let url = root.appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("synthetic".utf8).write(to: url)
+    }
+}
+
+@Test(arguments: ["codex-cache", "codex-js", "steam-cache", "steam-code"])
+func chromiumLayoutOnlyChangesDisplay(_ id: String) throws {
+    try Sandbox().run { sandbox in
+        let catalog = try BuiltinCatalog.reviewed(BuiltinCatalog.resource())
+        let declaration = try #require(catalog.rules.first { $0.id == id })
+        let rule = declaration.resolve(home: sandbox.root, version: catalog.version)
+        let prefix = id == "steam-cache" ? "Cache_Data/" : id == "steam-code" ? "js/" : ""
+        let markers = ["index", "index-dir/the-real-index"]
+        try writeCache(markers.map { prefix + $0 }, in: rule.url)
+        if id == "steam-code" { try writeCache(markers.map { "wasm/" + $0 }, in: rule.url) }
+        func scan() -> ScanSnapshot { ScanSnapshot.build(rules: [rule], activity: inactive) }
+        #expect(SelectionState(scan()).visible.first?.matchConfidence == .unknown)
+        try writeCache(["_0", "_1", "_s"].map { prefix + "0123456789abcdef" + $0 }, in: rule.url)
+        let snapshot = scan()
+        var state = SelectionState(snapshot)
+        let row = try #require(state.visible.first)
+        #expect(state.complete)
+        #expect(row.matchConfidence == .high)
+        #expect(row.accessState == .protected)
+        #expect(row.block == snapshot.entries.first?.block)
+        #expect(!row.selectable)
+        state.toggle(row)
+        state.selectAllVisible()
+        #expect(state.selected.isEmpty && state.eligibleBytes == 0)
+        #expect(SelectionPlan(state.snapshot, selecting: [row.id]) == nil)
+        #expect(throws: Check.unsafe) { try Review.authorize(row, activity: inactive) }
+        let children = state.children(of: row)
+        let child = try #require(children.first)
+        #expect(InsightFacts(file: child, parentID: row.id, state: state) == nil)
+        let before = try #require(snapshot.entries.first)
+        #expect(InsightFacts(row, now: .distantPast, children: children) ==
+                InsightFacts(before, now: .distantPast, children: children))
+        let group = try #require(ReviewGroup.partition([row], by: \.appName).first)
+        let facts = try #require(InsightFacts(summary: group, scan: snapshot.request, state: state))
+        #expect(facts.input(for: .explain)?.canGenerateExplanation == false)
+
+        let excluded = SelectionState(snapshot, exclusions: [.init(.app, row.appName)])
+        #expect(excluded.snapshot.entries.first?.matchConfidence == .high)
+        #expect(excluded.excludedCount == 1 && excluded.visible.isEmpty)
+        let partial = SelectionState(.build(rules: [rule], activity: nil))
+        #expect(!partial.complete && partial.visible.first?.matchConfidence == .high)
+        let busy = Activity(files: [rule.id], processes: [])
+        let active = try #require(SelectionState(.build(rules: [rule], activity: busy)).visible.first)
+        #expect(active.matchConfidence == .high && !active.selectable)
+        #expect(active.block?.contains(Check.open.localizedDescription) == true)
+
+        let incomplete = ScanSnapshot(snapshot.request, .complete, entries: snapshot.entries,
+                                      findings: Array(snapshot.findings.dropLast()))
+        #expect(SelectionState(incomplete).visible.first?.matchConfidence == .unknown)
+        let unexpected = ["codex-cache": "index-dir/unexpected", "codex-js": "preferences.sqlite",
+                          "steam-cache": "Cookies", "steam-code": "session/01"]
+        try writeCache([try #require(unexpected[id])], in: rule.url)
+        let mixed = try #require(SelectionState(scan()).visible.first)
+        #expect(mixed.matchConfidence == .unknown && !mixed.selectable)
+    }
+}
+
+@Test(arguments: ["FEDCBA9876543210_0", "0123456789abcdef_2", "0123456789abcdef_0\n",
+                  "index-dir/0123456789abcdef_0", "Cache_Data/index", "wasm/index"])
+func chromiumRejectsUnexpectedSteamCodeEntries(_ extra: String) throws {
+    try Sandbox().run { sandbox in
+        let catalog = try BuiltinCatalog.reviewed(BuiltinCatalog.resource())
+        let declaration = try #require(catalog.rules.first { $0.id == "steam-code" })
+        let rule = declaration.resolve(home: sandbox.root, version: catalog.version)
+        try writeCache(["js/index", "js/index-dir/the-real-index", "js/0123456789abcdef_0",
+                        extra.hasPrefix("wasm/") ? extra : "js/" + extra], in: rule.url)
+        let state = SelectionState(.build(rules: [rule], activity: inactive))
+        let row = try #require(state.visible.first)
+        #expect(row.files == 4 && row.matchConfidence == .unknown && !row.selectable)
+    }
+}
+
+@Test func chromiumEvidenceRequiresExactDeclarationAndTree() throws {
+    try Sandbox().run { sandbox in
+        let catalog = try BuiltinCatalog.reviewed(BuiltinCatalog.resource())
+        let declaration = try #require(catalog.rules.first { $0.id == "codex-cache" })
+        let rule = declaration.resolve(home: sandbox.root, version: catalog.version)
+        let copy = Rule(rule.title, rule.category, rule.url, rule.note, rule.processes, payload: .web,
+                        explanation: rule.explanation, iconBundleID: rule.iconHint?.bundleID)
+        #expect(Set([rule, copy]).count == 1)
+        func row(_ target: Rule) throws -> Entry {
+            try #require(SelectionState(.build(rules: [target], activity: inactive)).visible.first)
+        }
+        try writeCache(["0123456789abcdef_0"], in: rule.url)
+        let eligible = try row(rule)
+        #expect(eligible.selectable && eligible.matchConfidence == .high)
+        try writeCache(["index"], in: rule.url)
+        #expect(try row(rule).matchConfidence == .unknown)
+        try writeCache(["index-dir/the-real-index"], in: rule.url)
+        #expect(try row(rule).matchConfidence == .high)
+        #expect(try row(copy).matchConfidence == .unknown)
+        try FileManager.default.createDirectory(at: rule.url.appendingPathComponent("js"), withIntermediateDirectories: false)
+        #expect(try row(rule).matchConfidence == .unknown)
+    }
+}
+
 private func website(_ name: String, _ size: Int64, locked: Bool = false) -> Entry {
     let url = URL(fileURLWithPath: "/Sample/Website Cache/Images/" + name)
     let rule = Rule("Safari • Website Cache", "Website Cache", url, "Regenerated",

@@ -32,6 +32,11 @@ public extension Entry {
     // This describes the strength of a match, never whether it is safe to move.
     enum MatchConfidence: Sendable { case unknown, limited, high }
     var matchConfidence: MatchConfidence {
+        matchesChromiumLayout ? .high : baselineConfidence
+    }
+
+    // Explain retains its original evidence threshold regardless of display-only recognition.
+    internal var baselineConfidence: MatchConfidence {
         if files == 0 || accessState != nil || isExcluded { return .unknown }
         if rule.finding != nil || rule.unit == .observation || rule.reviewOnly || block != nil { return .limited }
         return .high
@@ -62,6 +67,49 @@ public struct InspectedFile: Identifiable, Sendable {
     public let url: URL
     public let bytes: Int64
     public var id: Data { Data(url.path.utf8) }
+}
+
+/// Only the reviewed catalog supplies these hints. Match the entire captured tree,
+/// independently of the scan's wider coverage and the stricter move policy.
+enum ChromiumLayout: Sendable {
+    case direct, steamWeb, steamCode
+
+    func matches(_ entry: Entry, children: [InspectedFile]) -> Bool {
+        guard entry.files == children.count, children.count >= 3 else { return false }
+        let root = (entry.id + "/").utf8
+        func relative(_ path: String) -> String? {
+            guard path.utf8.starts(with: root) else { return nil }
+            let suffix = path.utf8.dropFirst(root.count)
+            guard suffix.allSatisfy({ $0 < 128 }) else { return nil }
+            return String(decoding: suffix, as: UTF8.self)
+        }
+
+        let directories = Set(entry.subdirectories.compactMap(relative))
+        guard directories.count == entry.subdirectories.count else { return false }
+        let stores: [String] = switch self {
+        case .direct: [""]
+        case .steamWeb: ["Cache_Data/"]
+        case .steamCode: ["js", "wasm"].filter(directories.contains).map { $0 + "/" }
+        }
+        var expected = Set<String>()
+        var markers = Set<String>()
+        for store in stores {
+            if !store.isEmpty { expected.insert(String(store.dropLast())) }
+            expected.insert(store + "index-dir")
+            markers.insert(store + "index")
+            markers.insert(store + "index-dir/the-real-index")
+        }
+        guard directories == expected, children.count > markers.count else { return false }
+        // Steam may have an indexed but empty sibling store. Require payload somewhere.
+        let payload = /[0-9a-f]{16}_[01s]/
+        for child in children {
+            guard let name = relative(child.url.path) else { return false }
+            if markers.remove(name) != nil { continue }
+            guard let store = stores.first(where: { name.hasPrefix($0) }),
+                  name.dropFirst(store.count).wholeMatch(of: payload) != nil else { return false }
+        }
+        return markers.isEmpty
+    }
 }
 
 /// Local result rules can only subtract whole cleanup units. No filesystem access.
@@ -230,7 +278,9 @@ public struct SelectionState: Sendable {
         let matchers = exclusions.map { $0.matcher() }
         let rows = snapshot.entries.map { entry -> Entry in
             var row = entry
-            if matchers.contains(where: { $0(entry, index[entry.id] ?? []) }) {
+            let children = index[entry.id] ?? []
+            row.matchesChromiumLayout = entry.rule.chromiumLayout?.matches(entry, children: children) == true
+            if matchers.contains(where: { $0(entry, children) }) {
                 row.isExcluded = true
                 row.block = entry.block ?? String(localized: "Excluded by you")
                 row.inspectionTarget = nil

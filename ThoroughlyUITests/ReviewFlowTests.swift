@@ -187,7 +187,9 @@ final class ReviewFlowTests: FixtureTestCase {
         expand(app, "Tests")
         app.checkBoxes["Select Preview"].click()
         // Leave Preview open. Its expanded frame includes children, so a second click can miss its header.
-        let thumbnails = app.disclosureTriangles["group.Thumbnails"].firstMatch
+        // The nested Tests disclosure inherits the same group identifier.
+        let thumbnails = app.disclosureTriangles.matching(identifier: "group.Thumbnails")
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "Select visible items in Thumbnails,")).element
         XCTAssertTrue(thumbnails.waitForExistence(timeout: 5))
         let expanded = NSPredicate(format: "value == 1 OR value == '1'")
         if !expanded.evaluate(with: thumbnails) {

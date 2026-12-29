@@ -1,6 +1,138 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Match confidence": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Match confidence"
+          }
+        }
+      }
+    },
+    "Cleanup eligibility": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup eligibility"
+          }
+        }
+      }
+    },
+    "Scan coverage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan coverage"
+          }
+        }
+      }
+    },
+    "Complete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Complete"
+          }
+        }
+      }
+    },
+    "High": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "High"
+          }
+        }
+      }
+    },
+    "Limited": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limited"
+          }
+        }
+      }
+    },
+    "Unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown"
+          }
+        }
+      }
+    },
+    "High · Chromium cache layout": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "High · Chromium cache layout"
+          }
+        }
+      }
+    },
+    "Available for review": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Available for review"
+          }
+        }
+      }
+    },
+    "Explain %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explain %@"
+          }
+        }
+      }
+    },
+    "No shared scan facts are available for this explanation.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No shared scan facts are available for this explanation."
+          }
+        }
+      }
+    },
+    "All rules for %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All rules for %@"
+          }
+        }
+      }
+    },
     "Hotkeys": {
       "extractionState": "manual",
       "localizations": {
@@ -1444,6 +1576,16 @@
         }
       }
     },
+    "Copy Path": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Copy Path",
+            "state": "translated"
+          }
+        }
+      }
+    },
     "Could not read or update the private receipt. Check available space and close other copies of Thoroughly. No moves will be retried.": {
       "localizations": {
         "en": {
@@ -1759,6 +1901,16 @@
         "en": {
           "stringUnit": {
             "value": "Restore from Finder’s Trash if needed. Actual space freed may vary.",
+            "state": "translated"
+          }
+        }
+      }
+    },
+    "Reveal in Finder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "value": "Reveal in Finder",
             "state": "translated"
           }
         }
@@ -2450,6 +2602,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Grant Access…"
+          }
+        }
+      }
+    },
+    "If this location appears under Thoroughly in System Settings → Privacy & Security → Files & Folders, turn on access for it, then rescan.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If this location appears under Thoroughly in System Settings → Privacy & Security → Files & Folders, turn on access for it, then rescan."
           }
         }
       }

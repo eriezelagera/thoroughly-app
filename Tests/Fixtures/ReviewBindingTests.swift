@@ -376,6 +376,105 @@ final class ReviewBindingTests: XCTestCase {
         XCTAssertFalse(model.mayReview)
     }
 
+    func testPathActionsRequireOneUnchangedInstallation() throws {
+        let (first, _) = try RecoveryFixture.discoveryBinding(withFolders: false)
+        let (second, _) = try RecoveryFixture.discoveryBinding(withFolders: false)
+        var state = SelectionState(RecoveryFixture.pathInventory())
+        var installed = [first]
+        func commands() -> ResultPathActions {
+            .app("Studio", in: state, current: { state }, applications: { _ in installed })
+        }
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        var revealed = [URL]()
+        func rejected(_ actions: ResultPathActions) {
+            XCTAssertFalse(actions.reveal { revealed = $0 })
+            XCTAssertFalse(actions.copy(to: board))
+            XCTAssertTrue(revealed.isEmpty)
+            XCTAssertEqual(board.string(forType: .string), "unchanged")
+        }
+        let menu = commands()
+        XCTAssertTrue(menu.reveal { revealed = $0 })
+        XCTAssertEqual(revealed, [first])
+        XCTAssertTrue(menu.copy(to: board))
+        XCTAssertEqual(board.string(forType: .string), first.path)
+        revealed = []
+        board.clearContents()
+        XCTAssertTrue(board.setString("unchanged", forType: .string))
+        installed = []
+        rejected(menu)
+        installed = [first, second]
+        rejected(commands())
+        installed = [second]
+        rejected(menu)
+        installed = [first]
+        let plist = first.appendingPathComponent("Contents/Info.plist")
+        try Data(contentsOf: plist).write(to: plist, options: .atomic)
+        rejected(menu)
+
+        let reopened = commands()
+        XCTAssertEqual(reopened.url, first)
+        let fm = FileManager.default
+        let old = first.deletingLastPathComponent().appendingPathComponent("Previous.app")
+        try fm.moveItem(at: first, to: old)
+        try fm.createDirectory(at: first, withIntermediateDirectories: false)
+        try fm.moveItem(at: old.appendingPathComponent("Contents"), to: first.appendingPathComponent("Contents"))
+        rejected(reopened)
+        let beforeRescan = commands()
+        XCTAssertEqual(beforeRescan.url, first)
+        state = SelectionState(RecoveryFixture.pathInventory(conflict: true))
+        state.query = "paperstudio"
+        XCTAssertEqual(state.visible.count, 1)
+        rejected(beforeRescan)
+        XCTAssertNil(commands().url)
+        rejected(commands())
+    }
+
+    func testFileCommandsRequireTheCurrentFileAndParent() throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let web = SelectionState(RecoveryFixture.websiteInventory(ScanRequest()))
+        let image = try XCTUnwrap(web.visible.first { !$0.isFolder })
+        let nested = SelectionState(RecoveryFixture.inspectedInventory(ScanRequest()))
+        let folder = try XCTUnwrap(nested.visible.first)
+        let child = try XCTUnwrap(nested.children(of: folder).first)
+        for (state, row, url) in [(web, image, image.rule.url), (nested, folder, child.url)] {
+            var current: SelectionState? = state
+            let actions = ResultPathActions.file(url, of: row, in: state, current: { current })
+            var revealed = [URL]()
+            XCTAssertTrue(actions.reveal { revealed = $0 })
+            XCTAssertEqual(revealed, [url])
+            XCTAssertTrue(actions.copy(to: board))
+            XCTAssertEqual(board.string(forType: .string), url.path)
+            XCTAssertTrue(state.selected.isEmpty)
+            let wrong = ResultPathActions.file(url.deletingLastPathComponent(), of: row,
+                                               in: state, current: { state })
+            XCTAssertFalse(wrong.reveal { _ in XCTFail("Revealed a parent") })
+            XCTAssertFalse(wrong.copy(to: board))
+            current = SelectionState(RecoveryFixture.inspectedInventory(ScanRequest()))
+            XCTAssertFalse(actions.reveal { _ in XCTFail("Revealed a stale result") })
+            current = nil
+            XCTAssertFalse(actions.copy(to: board))
+            XCTAssertEqual(board.string(forType: .string), url.path)
+        }
+        XCTAssertEqual(nested.snapshot.entries.map(\.id), [folder.id])
+    }
+
+    func testFolderCommandsUseTheDisplayedPath() throws {
+        let state = SelectionState(RecoveryFixture.websiteInventory(ScanRequest()))
+        let image = try XCTUnwrap(state.visible.first { !$0.isFolder })
+        let folder = try XCTUnwrap(state.visible.first { $0.isFolder })
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        for (url, path) in [(URL(fileURLWithPath: image.location), "/Example/Safari/Website Cache/Images"),
+                            (folder.rule.url, "/Example/Safari/Cookies")] {
+            let actions = ResultPathActions.folder(url, in: state, current: { state })
+            XCTAssertTrue(actions.reveal { XCTAssertEqual($0.map(\.path), [path]) })
+            XCTAssertTrue(actions.copy(to: board))
+            XCTAssertEqual(board.string(forType: .string), path)
+        }
+    }
+
     func testIconLookupRejectsAmbiguousAndMismatchedApps() throws {
         let rows = RecoveryFixture.websiteInventory(ScanRequest()).entries
         let safari = try XCTUnwrap(ApplicationIcon.hint(for: rows))

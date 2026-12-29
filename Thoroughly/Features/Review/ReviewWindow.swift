@@ -175,6 +175,7 @@ struct ReviewWindow: View {
     @State private var targeted = false
     @FocusState private var searchFocused: Bool
     @State private var searchPresented = false
+    @State private var summaryPresented = false
     @State private var pendingDrop: URL?
     @FocusState private var reviewFocused: Bool
     @AccessibilityFocusState private var reviewAccessibilityFocused: Bool
@@ -188,7 +189,7 @@ struct ReviewWindow: View {
         #if !LEGACY_REVIEW
         if discovery != nil { return nil }
         #endif
-        guard pendingDrop == nil, model.idle, !model.reviewing, !model.showingReceipt,
+        guard pendingDrop == nil, model.idle, !summaryPresented, !model.reviewing, !model.showingReceipt,
               model.details == nil, model.exclusionDraft == nil else { return nil }
         return model
     }
@@ -223,6 +224,7 @@ struct ReviewWindow: View {
             }
         }
         .focusedSceneValue(\.activeReview, activeReview)
+        .onPreferenceChange(SummaryPresented.self) { summaryPresented = $0 }
         .frame(minWidth: model.selection == nil ? 490 : 510,
                minHeight: model.selection == nil ? 280 : 350)
         .toolbar {

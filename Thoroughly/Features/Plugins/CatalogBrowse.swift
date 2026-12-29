@@ -150,7 +150,18 @@ struct CatalogBrowse: View {
                                 Button("View Installed") { manager.detail = installed }
                             }
                         } else { Button("View") { manager.view(offer) } }
-                    }.padding(.vertical, 10).disabled(manager.checking)
+                    }.padding(.vertical, 10)
+                    .contentShape(Rectangle())
+                    .contextMenu {
+                        Button("Get Info") {
+                            if let installed, state.update(for: offer.id) == nil {
+                                manager.detail = installed
+                            } else {
+                                manager.view(offer)
+                            }
+                        }
+                    }
+                    .disabled(manager.checking)
                 }
                 if offers.isEmpty && search.isEmpty { emptyCatalog }
                 bundled(official)
@@ -177,7 +188,7 @@ struct CatalogBrowse: View {
         if !items.isEmpty {
             Section("Included with Thoroughly") {
                 ForEach(items) { group in
-                    PluginGroupRow(group: group, manager: manager, search: search)
+                    PluginGroupRow(group: group, manager: manager, search: search, browsing: true)
                 }
             }
         }

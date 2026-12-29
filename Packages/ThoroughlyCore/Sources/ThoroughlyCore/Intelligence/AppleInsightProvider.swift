@@ -28,9 +28,20 @@ public struct AppleInsightProvider: InsightProvider {
         if #available(macOS 26, *) {
             if let unavailable { throw unavailable }
             try Task.checkCancellation()
-            let choices = input.alternatives
-            guard !choices.isEmpty else { throw InsightFailure.malformed }
             do {
+                if input.task == .explain && !input.usesPluginChoices {
+                    guard let context = input.context else { throw InsightFailure.malformed }
+                    let schema = try Self.explanationSchema(context)
+                    let session = LanguageModelSession(model: SystemLanguageModel.default, tools: [],
+                                                       instructions: Instructions(context.instructions))
+                    let output = try await session.respond(to: input.prompt, schema: schema,
+                        options: .init(temperature: 0.1, maximumResponseTokens: 160)).content
+                    try Task.checkCancellation()
+                    return try input.generated(purpose: output.value(String.self, forProperty: "purpose"),
+                                               impact: output.value(String.self, forProperty: "impact"))
+                }
+                let choices = input.alternatives
+                guard !choices.isEmpty else { throw InsightFailure.malformed }
                 let option = DynamicGenerationSchema(name: "Interpretation", anyOf: choices.keys.sorted())
                 let schema = try GenerationSchema(root: .init(name: "Answer", properties: [
                     .init(name: "interpretation", schema: option)
@@ -59,6 +70,14 @@ public struct AppleInsightProvider: InsightProvider {
     }
 
     #if canImport(FoundationModels) && compiler(>=6.2)
+    @available(macOS 26, *)
+    static func explanationSchema(_ context: ExplanationContext) throws -> GenerationSchema {
+        try GenerationSchema(root: .init(name: "Explanation", properties: [
+            .init(name: "purpose", description: context.purposeGuide, schema: .init(type: String.self)),
+            .init(name: "impact", description: context.impactGuide, schema: .init(type: String.self))
+        ]), dependencies: [])
+    }
+
     @available(macOS 26, *)
     private static func failure(_ error: Error) -> InsightFailure {
         #if compiler(>=6.4)

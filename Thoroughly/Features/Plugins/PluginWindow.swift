@@ -72,6 +72,11 @@ final class PluginManager {
         change { try await $0.setEnabled(enabled, id: item.id, in: $1) }
     }
 
+    func setEnabled(_ enabled: Bool, for group: PluginGroup) {
+        guard group.items.contains(where: { $0.enabled != enabled }) else { return }
+        change { try await $0.setEnabled(enabled, bundledGroup: group.items, in: $1) }
+    }
+
     func open(_ item: PluginStore.Item?, previous: Bool = false) {
         do {
             guard let item, let revision = previous ? item.previous : item.active else { return }
@@ -163,7 +168,7 @@ struct PluginListing {
     }
 }
 
-/// A group is a view over existing store items, never an enablement or trust unit.
+/// A group displays existing rules. Browse can switch them together without changing trust.
 struct PluginGroup: Identifiable {
     let id: String
     let appName: String?
@@ -232,9 +237,6 @@ struct PluginWindow: View {
         VStack(spacing: 0) {
             if let offer = manager.offer, let state = manager.state {
                 CatalogDetail(manager: manager, state: state, offer: offer).disabled(manager.busy)
-            } else if let draft = manager.draft {
-                PluginEditor(draft: draft, manager: manager)
-                    .disabled(manager.busy)
             } else if let item = manager.detail {
                 PluginDetail(item: item, manager: manager)
                     .disabled(manager.busy)
@@ -244,17 +246,46 @@ struct PluginWindow: View {
             } else {
                 ProgressView("Loading plugins…").frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            if let problem = manager.problem { PluginFeedback(message: problem) }
-            if manager.state?.readOnly == true {
-                PluginFeedback(message: String(localized: "Plugin storage is unavailable. Showing a read-only fallback. Scanning and changes are paused. Preserve your settings and reopen the window to check again."))
-            }
+            if manager.draft == nil { feedback }
         }
         .frame(minWidth: 620, minHeight: 500)
         .sheet(item: $discovery) { session in DiscoveryWindow(session: session) }
+        // Use Example replaces the draft without closing and reopening the sheet.
+        .sheet(isPresented: Binding(get: { manager.draft != nil }, set: { shown in
+            if !shown && !manager.busy {
+                manager.draft = nil
+                manager.problem = nil
+            }
+        })) {
+            VStack(spacing: 0) {
+                if let draft = manager.draft {
+                    PluginEditor(draft: draft, manager: manager).disabled(manager.busy)
+                    feedback
+                }
+            }
+            .frame(width: 620, height: 560)
+            .interactiveDismissDisabled(manager.busy)
+        }
         .onDisappear { manager.endChecks(); manager.dismissOffer() }
-        .onChange(of: manager.state?.items.map(\.id), initial: true) { refreshApplications() }
+        .onChange(of: manager.state?.items.map(\.id), initial: true) { previous, _ in
+            refreshApplications()
+            // Keep the originating tab and query until a new personal plugin actually exists.
+            if let previous, manager.state?.items.contains(where: {
+                $0.source == .personal && !previous.contains($0.id)
+            }) == true {
+                search = ""
+                browsing = false
+            }
+        }
         .onChange(of: activity) { if activity != .inactive { refreshApplications() } }
         .task(id: manager.review.pluginGeneration) { await manager.reload() }
+    }
+
+    @ViewBuilder private var feedback: some View {
+        if let problem = manager.problem { PluginFeedback(message: problem) }
+        if manager.state?.readOnly == true {
+            PluginFeedback(message: String(localized: "Plugin storage is unavailable. Showing a read-only fallback. Scanning and changes are paused. Preserve your settings and reopen the window to check again."))
+        }
     }
 
     private func refreshApplications() {
@@ -289,8 +320,6 @@ struct PluginWindow: View {
                 Button("Add Plugin…", systemImage: "plus") {
                     manager.draft = PluginDraft(.draft())
                     manager.problem = nil
-                    search = ""
-                    browsing = false
                 }.buttonStyle(.borderedProminent).disabled(!manager.writable)
             }.padding()
             Divider()
@@ -347,51 +376,91 @@ struct PluginGroupRow: View {
     let group: PluginGroup
     let manager: PluginManager
     let search: String
+    var browsing = false
     @State private var foldedSearch: String?
 
-    private var expanded: Bool {
-        search.isEmpty ? manager.expandedApps.contains(group.id) : foldedSearch != search
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var disclosure: Binding<Bool> {
+        Binding(get: {
+            search.isEmpty ? manager.expandedApps.contains(group.id) : foldedSearch != search
+        }, set: { expanded in
+            withAnimation(reduceMotion ? nil : .default) {
+                if !search.isEmpty { foldedSearch = expanded ? nil : search }
+                else if expanded { manager.expandedApps.insert(group.id) }
+                else { manager.expandedApps.remove(group.id) }
+            }
+        })
     }
 
     var body: some View {
         if let item = group.items.first, let details = item.details {
             if let name = group.appName {
-                VStack(spacing: 0) {
-                    Button {
-                        if !search.isEmpty { foldedSearch = expanded ? search : nil }
-                        else if expanded { manager.expandedApps.remove(group.id) }
-                        else { manager.expandedApps.insert(group.id) }
-                    } label: {
-                        HStack(spacing: 12) {
-                            icon(item, details)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(verbatim: name).font(.headline)
-                                metadata(item, count: group.items.count)
-                            }
-                            Spacer()
-                            status.font(.callout).foregroundStyle(.secondary)
-                            Image(systemName: expanded ? "chevron.down" : "chevron.right")
-                                .font(.caption.bold()).foregroundStyle(.secondary).frame(width: 16)
-                        }
-                        .padding(.vertical, 9).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("plugins.group." + group.id)
-                    .accessibilityLabel(Text("\(name), \(status)"))
-                    .accessibilityValue(expanded ? Text("Expanded") : Text("Collapsed"))
-                    if expanded {
-                        ForEach(group.items) { child in
-                            if let info = child.details {
-                                Divider()
-                                HStack(spacing: 12) {
-                                    Text(verbatim: shortTitle(info.title, app: name))
-                                        .lineLimit(2).textSelection(.enabled)
-                                    Spacer()
-                                    controls(child, info)
-                                }.padding(.vertical, 7).padding(.leading, 46)
-                            }
+                DisclosureGroup(isExpanded: disclosure) {
+                    ForEach(group.items) { child in
+                        if let info = child.details {
+                            HStack(spacing: 12) {
+                                Text(verbatim: shortTitle(info.title, app: name))
+                                    .lineLimit(2).textSelection(.enabled)
+                                Spacer()
+                                controls(child, info)
+                            }.padding(.vertical, 7)
+                            .contentShape(Rectangle())
+                            .contextMenu { Button("Get Info") { manager.detail = child } }
                         }
                     }
+                } label: {
+                    SummaryRow(title: name) {
+                        Button { disclosure.toggleDisclosure() } label: {
+                            HStack(spacing: 12) {
+                                icon(item, details)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(verbatim: name).font(.headline)
+                                    metadata(item, count: group.items.count)
+                                }
+                                Spacer()
+                                status.font(.callout).foregroundStyle(.secondary)
+                            }.contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("plugins.group." + group.id)
+                        .accessibilityLabel(Text("\(name), \(status)"))
+                        .accessibilityValue(disclosure.wrappedValue ? Text("Expanded") : Text("Collapsed"))
+                        if browsing && group.items.count > 1 {
+                            Toggle("All rules for \(name)", isOn: Binding(
+                                get: { group.enabledCount == group.items.count },
+                                set: { manager.setEnabled($0, for: group) }
+                            ))
+                            .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                            .accessibilityValue(status)
+                            .accessibilityIdentifier("plugins.all." + group.id)
+                            .help("All rules for \(name)")
+                            .disabled(!manager.writable)
+                        }
+                    } info: {
+                        status.foregroundStyle(.secondary)
+                        Divider()
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(group.items) { child in
+                                if let info = child.details {
+                                    LabeledContent {
+                                        Text(child.enabled ? "Enabled" : "Disabled")
+                                    } label: {
+                                        Text(verbatim: shortTitle(info.title, app: name)).fontWeight(.medium)
+                                    }
+                                    ForEach(info.rules, id: \.self) { rule in
+                                        Text(verbatim: rule.purpose).font(.callout).foregroundStyle(.secondary)
+                                        Text(verbatim: rule.pattern).font(.callout.monospaced()).textSelection(.enabled)
+                                        Text(verbatim: rule.impact)
+                                        if !rule.disclaimer.isEmpty { Text(verbatim: rule.disclaimer).bold() }
+                                    }
+                                    Divider()
+                                }
+                            }
+                        }
+                    } actions: {
+                        EmptyView()
+                    }.padding(.vertical, 9)
                 }
             } else {
                 HStack(spacing: 12) {
@@ -408,6 +477,8 @@ struct PluginGroupRow: View {
                     }
                     controls(item, details)
                 }.padding(.vertical, 9)
+                .contentShape(Rectangle())
+                .contextMenu { Button("Get Info") { manager.detail = item } }
             }
         }
     }

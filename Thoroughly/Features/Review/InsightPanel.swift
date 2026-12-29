@@ -27,7 +27,7 @@ struct InsightControls: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Apple Foundation Models").font(.title2.bold())
                 Text("On-device AI can explain a result, suggest a type or compare preview patterns. Each request runs on this Mac only when you ask.")
-                Text("Thoroughly shares file and folder categories, approximate sizes and modification ages. Discovery can also share the category of a second verified preview pattern.")
+                Text("Thoroughly shares categories, approximate sizes and modification ages. For built-in results, Explain can also use broad file types and approximate file counts. Discovery can share a second verified preview category.")
                 Text("Contents, names, app identifiers and full paths stay out. AI can make mistakes. It can’t unlock or remove anything.")
                 Text("Only this preference and disclosure version are stored. Turn AI off here or in Settings to clear answers. Rule names you choose to use remain editable.")
                     .foregroundStyle(.secondary)
@@ -67,13 +67,21 @@ struct InsightControls: View {
 /// The inspector owns a transient display ID, never a rule, selection or path identifier.
 struct InsightPanel: View {
     let facts: InsightFacts
+    /// A summary shares one set of consent controls across its labeled parts.
+    var summaryTitle: String?
+    var isCurrent: @MainActor () -> Bool = { true }
     var useLabel: ((String) -> Void)?
     var consent = InsightEnvironment.consent
     @State var id = UUID()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            InsightControls(consent: consent)
+            if summaryTitle == nil { InsightControls(consent: consent) }
+            if let input = facts.input(for: .explain),
+               !consent.enabled || consent.unavailable != nil || consent.problem(for: id) != nil || !input.canGenerateExplanation {
+                Text(verbatim: input.offlineExplanation).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if consent.enabled && consent.unavailable == nil {
                 if consent.running(id) {
                     HStack {
@@ -100,14 +108,20 @@ struct InsightPanel: View {
         }
         .font(.callout)
         .onDisappear { consent.clear(id) }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if (consent.running(id) || consent.answer(for: id) != nil) && !isCurrent() { consent.clear(id) }
+        }
     }
 
     @ViewBuilder private var actions: some View {
-        if let input = facts.input(for: .explain) {
-            Button("Explain this result") { consent.start(input, for: id) }
+        if let input = facts.input(for: .explain), input.canGenerateExplanation {
+            Button { consent.start(input, for: id, isCurrent: isCurrent) } label: {
+                if let summaryTitle { Text("Explain \(summaryTitle)") }
+                else { Text("Explain this result") }
+            }
         }
         if let input = facts.input(for: .classify) {
-            Button("Suggest a type") { consent.start(input, for: id) }
+            Button("Suggest a type") { consent.start(input, for: id, isCurrent: isCurrent) }
         }
         if let input = facts.input(for: .discover) {
             Button("Explore patterns") { consent.start(input, for: id) }

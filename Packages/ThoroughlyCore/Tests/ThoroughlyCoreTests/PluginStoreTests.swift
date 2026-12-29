@@ -36,6 +36,41 @@ struct PluginStoreTests {
         }
     }
 
+    @Test func bundledGroupCommitsOnceOrLeavesAllRulesUnchanged() async throws {
+        try await fixture { root, store in
+            let original = await store.load()
+            let bundle = "com.apple.dt.xcode"
+            func group(_ state: PluginStore.State) -> [PluginStore.Item] {
+                state.items.filter { $0.bundledApplicationID?.lowercased() == bundle }
+            }
+            let rules = group(original)
+            try #require(rules.count == 3)
+            let mixed = try await store.setEnabled(false, id: rules[0].id, in: original)
+            let off = try await store.setEnabled(false, bundledGroup: group(mixed), in: mixed)
+            #expect(group(off).allSatisfy { !$0.enabled })
+            let ids = Set(rules.map(\.id))
+            #expect(off.items.filter { !ids.contains($0.id) } == original.items.filter { !ids.contains($0.id) })
+            #expect(await PluginStore(home: root).load() == off)
+
+            let other = try #require(off.items.first { $0.bundledApplicationID?.lowercased() != bundle })
+            for invalid in [Array(group(off).dropLast()), group(off) + [other], rules] {
+                await #expect(throws: Check.changed) {
+                    try await store.setEnabled(true, bundledGroup: invalid, in: off)
+                }
+            }
+            await #expect(throws: Check.changed) {
+                try await store.setEnabled(true, bundledGroup: group(mixed), in: mixed)
+            }
+            let failing = PluginStore(home: root, beforeReplace: { throw POSIXError(.ENOSPC) })
+            await #expect(throws: (any Error).self) {
+                try await failing.setEnabled(true, bundledGroup: group(off), in: off)
+            }
+            #expect(await store.load() == off)
+            let on = try await store.setEnabled(true, bundledGroup: group(off), in: off)
+            #expect(on.items == original.items)
+        }
+    }
+
     @Test func immutableIdentityAndReadOnlyRecovery() async throws {
         try await fixture { root, store in
             let initial = await store.load()

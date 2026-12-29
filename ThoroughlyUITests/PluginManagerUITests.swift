@@ -1,12 +1,37 @@
 import XCTest
 
 final class PluginManagerUITests: FixtureTestCase {
+    private let groupID = "plugins.group.app.com.apple.dt.xcode"
+    private let masterID = "plugins.all.app.com.apple.dt.xcode"
+
+    private func xcodeGroup(in window: XCUIElement) -> XCUIElement {
+        // The native outline can merge the label and Browse switch into one checkbox.
+        window.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier IN %@", [groupID, groupID + "-" + masterID]
+        )).element
+    }
+
+    private func clickGroupControl(_ control: XCUIElement, group: XCUIElement,
+                                   trailingInset: CGFloat, in app: XCUIApplication) {
+        if control.exists {
+            clickFixtureControl(control, in: app)
+            return
+        }
+        // A merged row still draws its info icon and switch at the trailing edge.
+        foregroundFixture(app)
+        guard app.state == .runningForeground, group.isHittable, group.frame.width > trailingInset else {
+            return XCTFail("Xcode row is not available")
+        }
+        group.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+            .withOffset(CGVector(dx: -trailingInset, dy: 0)).click()
+    }
+
     func testToolbarSearchKeepsEachTabQuery() throws {
         let app = try fixture()
         app.launchArguments = ["--journal", UUID().uuidString, "--plugins"]
         launchFixture(app, showingPlugins: true)
         let window = app.windows["plugins"]
-        let group = window.buttons["plugins.group.app.com.apple.dt.xcode"]
+        let group = xcodeGroup(in: window)
         XCTAssertTrue(group.waitForExistence(timeout: 6))
         let search = window.searchFields["Search"]
         XCTAssertTrue(search.waitForExistence(timeout: 3))
@@ -40,8 +65,10 @@ final class PluginManagerUITests: FixtureTestCase {
             clickFixtureControl(window.buttons[title].firstMatch, in: app)
         }
         press("Add Plugin…")
+        let sheet = window.sheets.firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 3))
         press("YAML")
-        let editor = window.textViews.firstMatch
+        let editor = sheet.textViews.firstMatch
         guard editor.waitForExistence(timeout: 3) else { return XCTFail("Blank YAML editor did not open") }
         press("Form")
         press("Choose App…")
@@ -54,14 +81,15 @@ final class PluginManagerUITests: FixtureTestCase {
         app.typeKey("a", modifierFlags: .command)
         app.typeText("invalid")
         press("Form")
-        let error = window.staticTexts["plugins.error"]
+        let error = sheet.staticTexts["plugins.error"]
         XCTAssertTrue(error.waitForExistence(timeout: 3))
         XCTAssertEqual(header.frame.minY, top, accuracy: 1)
         XCTAssertGreaterThan(error.frame.minY, editor.frame.maxY)
         XCTAssertEqual(editor.value as? String, "invalid")
-        XCTAssertEqual(window.sheets.count, 0)
+        XCTAssertEqual(window.sheets.count, 1)
         capture(window, "Inline error")
         press("Cancel")
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 3))
         XCTAssertFalse(error.exists)
     }
 
@@ -77,14 +105,32 @@ final class PluginManagerUITests: FixtureTestCase {
         app.launchArguments = ["--journal", UUID().uuidString, "--plugins"]
         launchFixture(app, showingPlugins: true)
         let window = app.windows["plugins"]
-        let group = window.buttons["plugins.group.app.com.apple.dt.xcode"]
+        let group = xcodeGroup(in: window)
         let info = window.buttons["plugins.details.xcode-module"]
         XCTAssertTrue(group.waitForExistence(timeout: 6))
         XCTAssertFalse(info.exists)
+        clickGroupControl(window.buttons["Summary for Xcode"], group: group, trailingInset: 8, in: app)
+        XCTAssertTrue(window.sheets.firstMatch.waitForExistence(timeout: 3))
+        let module = app.staticTexts["ModuleCache.noindex"].firstMatch
+        XCTAssertTrue(module.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["SDKStatCaches.noindex"].firstMatch.exists)
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(module.waitForNonExistence(timeout: 3))
+        XCTAssertFalse(info.exists)
+        group.rightClick()
+        app.menuItems["Get Info"].click()
+        XCTAssertTrue(module.waitForExistence(timeout: 3))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(module.waitForNonExistence(timeout: 3))
         clickFixtureControl(group, in: app)
         let toggle = window.descendants(matching: .any)["plugins.toggle.xcode-module"]
         clickFixtureControl(toggle, in: app)
         XCTAssertTrue(group.wait(for: \.label, toEqual: "Xcode, 2 of 3 on", timeout: 6))
+        // The selectable title has its own text-editing menu. Open the row menu.
+        window.cells.containing(.checkBox, identifier: "plugins.toggle.xcode-module").element.rightClick()
+        app.menuItems["Get Info"].click()
+        XCTAssertTrue(window.staticTexts["Disabled"].firstMatch.waitForExistence(timeout: 6))
+        clickFixtureControl(window.buttons["Plugins"].firstMatch, in: app)
         clickFixtureControl(info, in: app)
         XCTAssertTrue(window.staticTexts["Disabled"].firstMatch.waitForExistence(timeout: 6))
         clickFixtureControl(window.buttons["Plugins"].firstMatch, in: app)
@@ -93,6 +139,40 @@ final class PluginManagerUITests: FixtureTestCase {
         XCTAssertTrue(group.wait(for: \.label, toEqual: "Xcode, All on", timeout: 6))
         clickFixtureControl(group, in: app)
         XCTAssertTrue(info.waitForNonExistence(timeout: 6))
+    }
+
+    func testBrowseSwitchControlsAllBundledRulesEvenDuringSearch() throws {
+        let app = try fixture()
+        app.launchArguments = ["--journal", UUID().uuidString, "--plugins"]
+        launchFixture(app, showingPlugins: true)
+        let window = app.windows["plugins"]
+        let group = xcodeGroup(in: window)
+        let master = window.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier IN %@", [masterID, groupID + "-" + masterID]
+        )).element
+        XCTAssertTrue(group.waitForExistence(timeout: 6))
+        XCTAssertFalse(master.exists)
+        clickFixtureControl(window.radioButtons["Browse"], in: app)
+        let search = window.searchFields["Search"]
+        clickFixtureControl(search, in: app)
+        search.typeText("ModuleCache")
+        clickFixtureControl(window.buttons["Add Plugin…"], in: app)
+        let sheet = window.sheets.firstMatch
+        clickFixtureControl(sheet.buttons["Cancel"], in: app)
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 3))
+        XCTAssertEqual(search.value as? String, "ModuleCache")
+        let child = window.descendants(matching: .any)["plugins.toggle.xcode-module"]
+        clickFixtureControl(child, in: app)
+        XCTAssertTrue(group.wait(for: \.label, toEqual: "Xcode, 2 of 3 on", timeout: 6))
+        XCTAssertTrue(master.exists)
+        let standalone = window.descendants(matching: .any)[masterID]
+        clickGroupControl(standalone, group: group, trailingInset: 46, in: app)
+        XCTAssertTrue(group.wait(for: \.label, toEqual: "Xcode, All on", timeout: 6))
+        clickGroupControl(standalone, group: group, trailingInset: 46, in: app)
+        XCTAssertTrue(group.wait(for: \.label, toEqual: "Xcode, All off", timeout: 6))
+        clickFixtureControl(window.radioButtons["Installed"], in: app)
+        XCTAssertTrue(group.wait(for: \.label, toEqual: "Xcode, All off", timeout: 6))
+        XCTAssertFalse(master.exists)
     }
 
     func testOfflineLifecycleLeavesCacheUntouched() throws {

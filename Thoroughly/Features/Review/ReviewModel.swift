@@ -167,6 +167,12 @@ final class ReviewModel {
         }
     }
 
+    /// Reuse the exclusion check before sending scan facts and before publishing an answer.
+    func acceptsInsight(for scan: UUID?) -> Bool {
+        guard idle, !reviewing, let scan, selection?.snapshot.request.generation == scan else { return false }
+        return exclusionsAreCurrent()
+    }
+
     private func exclusionsAreCurrent() -> Bool {
         guard let preferences else { return true }
         let latest = ReviewExclusions(preferences)

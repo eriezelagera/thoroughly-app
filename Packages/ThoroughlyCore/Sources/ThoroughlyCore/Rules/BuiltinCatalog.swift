@@ -91,7 +91,17 @@ struct BuiltinCatalog: Decodable {
                                        purpose: NSLocalizedString(purpose, comment: "Bundled rule purpose"),
                                        impact: NSLocalizedString(impact, comment: "Bundled rule effect"), disclaimer: "")
             return Rule(label, category, url, note, processes, reviewOnly: adapter == .uv,
-                        payload: payload, explanation: text, iconBundleID: adapter.iconBundleID)
+                        payload: payload, explanation: text, iconBundleID: adapter.iconBundleID,
+                        chromiumLayout: chromiumLayout)
+        }
+
+        private var chromiumLayout: ChromiumLayout? {
+            switch (adapter, id) {
+            case (.codex, "codex-cache"), (.codex, "codex-js"): .direct
+            case (.steam, "steam-cache"): .steamWeb
+            case (.steam, "steam-code"): .steamCode
+            default: nil
+            }
         }
     }
 

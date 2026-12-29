@@ -51,6 +51,36 @@ final class CleanupReviewUITests: FixtureTestCase {
         XCTAssertFalse(app.buttons["Review…"].isEnabled)
     }
 
+    func testRecognizedWebCachesStayProtectedDuringPartialScan() throws {
+        let app = try fixture()
+        app.launchArguments = ["--journal", UUID().uuidString, "--web-confidence"]
+        launchFixture(app)
+        app.buttons["Scan My Mac"].click()
+        let sheet = app.sheets.firstMatch
+        for (owner, title) in [("Codex", "Codex • Web cache"), ("Steam", "Steam • Cache")] {
+            app.buttons["Summary for " + owner].click()
+            XCTAssertTrue(sheet.staticTexts["High · Chromium cache layout"].firstMatch.waitForExistence(timeout: 4))
+            XCTAssertTrue(sheet.staticTexts["Partial scan · App inventory incomplete"].firstMatch.exists)
+            XCTAssertTrue(sheet.staticTexts["Protected"].firstMatch.exists)
+            capture(app, owner + " summary")
+            sheet.buttons["Done"].click()
+            XCTAssertTrue(sheet.waitForNonExistence(timeout: 3))
+            expand(app, owner)
+            expand(app, "Web cache", inGroup: owner)
+            XCTAssertFalse(app.checkBoxes["Select " + title].exists)
+            app.buttons["Details for " + title].click()
+            XCTAssertTrue(sheet.waitForExistence(timeout: 4))
+            for value in ["Match confidence", "High · Chromium cache layout", "Cleanup eligibility",
+                          "Protected", "Scan coverage", "Partial scan · App inventory incomplete"] {
+                XCTAssertTrue(sheet.staticTexts[value].firstMatch.exists, value)
+            }
+            capture(app, owner + " details")
+            sheet.buttons["Done"].click()
+            XCTAssertTrue(sheet.waitForNonExistence(timeout: 3))
+            XCTAssertFalse(app.buttons["Review…"].isEnabled)
+        }
+    }
+
     func testLockedObservationHasAnEnabledGetInfoButton() throws {
         let app = try fixture()
         app.launchArguments = ["--journal", UUID().uuidString, "--observation"]
@@ -61,6 +91,11 @@ final class CleanupReviewUITests: FixtureTestCase {
         expand(app, "Images")
         let info = app.buttons["Get Info for preview.webp"]
         XCTAssertTrue(info.isEnabled)
+        info.rightClick()
+        XCTAssertTrue(app.menuItems["Reveal in Finder"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.menuItems["Reveal in Finder"].isEnabled)
+        XCTAssertTrue(app.menuItems["Copy Path"].isEnabled)
+        app.typeKey(.escape, modifierFlags: [])
         info.click()
         XCTAssertTrue(app.staticTexts["/Example/Studio/Images/preview.webp"].waitForExistence(timeout: 3))
         app.typeKey(.escape, modifierFlags: [])
@@ -121,9 +156,85 @@ final class CleanupReviewUITests: FixtureTestCase {
         app.buttons["Done"].click()
         expand(app, "Cookies and Site Data")
         app.buttons["Details for Safari • Cookies"].click()
-        XCTAssertTrue(answer().contains("uncertain"))
+        XCTAssertTrue(app.staticTexts["The type and purpose are uncertain. Check the original app. The effect of a change is unknown."]
+            .waitForExistence(timeout: 3))
+        XCTAssertFalse(app.sheets.firstMatch.staticTexts["inspection.privacyHelp"].exists)
+        XCTAssertFalse(app.buttons["Explain this result"].exists)
         app.buttons["Done"].click()
         XCTAssertFalse(app.buttons["Review…"].isEnabled)
+    }
+
+    func testPathCommandsUseResultRowsWithoutChangingSelection() throws {
+        let app = try fixture()
+        app.launchArguments = ["--journal", UUID().uuidString, "--safari"]
+        launchFixture(app)
+        app.buttons["Scan My Mac"].click()
+        func check(_ row: XCUIElement, exactPath: Bool = false, hasCommands: Bool = true) {
+            XCTAssertTrue(row.waitForExistence(timeout: 5))
+            row.rightClick()
+            XCTAssertTrue(app.menuItems["Get Info"].waitForExistence(timeout: 3))
+            let reveal = app.menuItems["Reveal in Finder"]
+            let copy = app.menuItems["Copy Path"]
+            XCTAssertEqual(reveal.exists, hasCommands)
+            XCTAssertEqual(copy.exists, hasCommands)
+            if hasCommands {
+                // The host may have no unique Safari installation.
+                XCTAssertEqual(reveal.isEnabled, copy.isEnabled)
+                if exactPath { XCTAssertTrue(copy.isEnabled) }
+            }
+            app.typeKey(.escape, modifierFlags: [])
+            XCTAssertTrue(app.menuItems["Get Info"].waitForNonExistence(timeout: 3))
+        }
+        check(app.staticTexts["Safari"].firstMatch)
+        selectImages(app)
+        check(app.staticTexts["Website Cache"].firstMatch, hasCommands: false)
+        check(app.staticTexts["Images"].firstMatch, exactPath: true)
+        check(app.buttons["Get Info for header-background.webp"], exactPath: true)
+        expand(app, "Cookies and Site Data")
+        check(app.staticTexts["Safari • Cookies"].firstMatch, exactPath: true)
+        app.radioButtons["By Location"].click()
+        let location = "/Example/Safari/Website Cache/Images"
+        check(app.staticTexts[location].firstMatch, exactPath: true)
+        expand(app, location)
+        check(app.staticTexts["Safari"].firstMatch)
+        XCTAssertTrue(app.staticTexts["2 files selected · 104 MB"].exists)
+        capture(app, "Location after menu dismissal")
+    }
+
+    func testInspectedFileMenuKeepsWholeFolderSelection() throws {
+        let app = try fixture()
+        app.launchArguments = ["--journal", UUID().uuidString, "--inspected-file"]
+        launchFixture(app)
+        app.buttons["Scan My Mac"].click()
+        expand(app, "Preview")
+        expand(app, "Tests")
+        let title = app.staticTexts["Preview • Covers"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 4))
+        title.rightClick()
+        app.menuItems["Get Info"].click()
+        let sheet = app.sheets.firstMatch
+        XCTAssertTrue(sheet.staticTexts["On-device AI is off"].waitForExistence(timeout: 4))
+        XCTAssertFalse(sheet.staticTexts["inspection.privacyHelp"].exists)
+        sheet.buttons["Done"].click()
+        let folder = app.checkBoxes["Select Preview • Covers"]
+        folder.click()
+        title.click()
+        let path = "/Example/Library/Caches/Preview • Covers/Cover image.webp"
+        let file = app.staticTexts[path].firstMatch
+        XCTAssertTrue(file.waitForExistence(timeout: 4))
+        file.rightClick()
+        XCTAssertTrue(app.menuItems["Reveal in Finder"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.menuItems["Reveal in Finder"].isEnabled)
+        XCTAssertTrue(app.menuItems["Copy Path"].isEnabled)
+        XCTAssertFalse(app.menuItems["Move to Trash"].exists)
+        app.menuItems["Get Info…"].click()
+        XCTAssertTrue(sheet.staticTexts[path].waitForExistence(timeout: 3))
+        XCTAssertTrue(sheet.staticTexts["Whole folder only. Files are shown for inspection."].exists)
+        sheet.buttons["Done"].click()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 3))
+        XCTAssertEqual(folder.value as? Int, 1)
+        XCTAssertFalse(app.checkBoxes["Select Cover image.webp"].exists)
+        capture(app, "Inspection-only file")
     }
 
     func testGroupAndFolderInfoLeaveSelectionAlone() throws {
@@ -132,7 +243,12 @@ final class CleanupReviewUITests: FixtureTestCase {
         launchFixture(app)
         app.buttons["Scan My Mac"].click()
         app.buttons["Summary for Safari"].click()
-        XCTAssertTrue(app.staticTexts["162 MB"].firstMatch.waitForExistence(timeout: 3))
+        let summary = app.sheets.firstMatch
+        XCTAssertTrue(summary.waitForExistence(timeout: 3))
+        XCTAssertTrue(summary.staticTexts["162 MB"].firstMatch.exists)
+        XCTAssertTrue(summary.staticTexts["Complete"].firstMatch.exists)
+        XCTAssertTrue(summary.staticTexts["Available for review"].firstMatch.exists)
+        XCTAssertTrue(summary.staticTexts["header-background.webp"].exists)
         capture(app, "Summary")
         XCTAssertTrue(app.staticTexts["File matches"].exists)
         XCTAssertTrue(app.staticTexts["Keeps sign-ins."].exists)
@@ -141,6 +257,14 @@ final class CleanupReviewUITests: FixtureTestCase {
         selectImages(app)
         XCTAssertFalse(app.buttons["Details for header-background.webp"].exists)
         app.buttons["Summary for Images"].click()
+        XCTAssertTrue(summary.staticTexts["/Example/Safari/Website Cache/Images"].waitForExistence(timeout: 3))
+        XCTAssertFalse(summary.staticTexts["Keeps sign-ins."].exists)
+        app.typeKey("a", modifierFlags: [.command, .shift])
+        summary.buttons["Done"].click()
+        XCTAssertTrue(summary.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["2 files selected · 104 MB"].exists)
+        app.staticTexts["Images"].firstMatch.rightClick()
+        app.menuItems["Get Info"].click()
         XCTAssertTrue(app.staticTexts["File matches"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.staticTexts["Keeps sign-ins."].exists)
         app.typeKey(.escape, modifierFlags: [])
@@ -175,7 +299,8 @@ final class CleanupReviewUITests: FixtureTestCase {
         if #available(macOS 26, *) {
             XCTAssertEqual(field.frame.minX - plugins.frame.maxX, gap, accuracy: 3)
         }
-        app.buttons["Summary for Safari"].click()
+        app.staticTexts["Safari"].firstMatch.rightClick()
+        app.menuItems["Get Info"].click()
         XCTAssertTrue(app.staticTexts["File matches"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.staticTexts["Keeps sign-ins."].exists)
     }
@@ -353,26 +478,45 @@ final class CleanupReviewUITests: FixtureTestCase {
         XCTAssertTrue(selected.exists)
     }
 
+    func testNameClickDisclosesWithoutSelecting() throws {
+        try checkRowDisclosure { _, label in label.click() }
+    }
+
     func testDoubleClickDisclosesWithoutSelecting() throws {
+        try checkRowDisclosure { _, label in label.doubleClick() }
+    }
+
+    func testRowWhitespaceDisclosesWithoutSelecting() throws {
+        try checkRowDisclosure { window, label in
+            // Use the label's height, since the disclosure frame also includes expanded children.
+            let point = window.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0))
+            point.withOffset(CGVector(dx: 0, dy: label.frame.midY - window.frame.minY)).click()
+        }
+    }
+
+    private func checkRowDisclosure(_ activate: (XCUIElement, XCUIElement) -> Void) throws {
         let app = try fixture()
         app.launchArguments = ["--journal", UUID().uuidString, "--safari"]
         launchFixture(app)
         app.buttons["Scan My Mac"].click()
         let labels = ["Caches", "Safari", "Website Cache", "Images"]
+        let window = app.windows["review"].firstMatch
         let safari = app.staticTexts["Safari"].firstMatch
         XCTAssertTrue(safari.waitForExistence(timeout: 5))
-        app.staticTexts["Caches"].firstMatch.doubleClick()
+        activate(window, app.staticTexts["Caches"].firstMatch)
         XCTAssertTrue(safari.waitForNonExistence(timeout: 3))
         for label in labels {
             let row = app.staticTexts[label].firstMatch
             XCTAssertTrue(row.waitForExistence(timeout: 3), label)
-            row.doubleClick()
+            activate(window, row)
         }
-        let child = app.buttons["Get Info for header-background.webp"]
+        var child = app.buttons["Get Info for header-background.webp"]
         XCTAssertTrue(child.waitForExistence(timeout: 3))
         for label in labels.reversed() {
-            app.staticTexts[label].firstMatch.doubleClick()
-            XCTAssertTrue(child.waitForNonExistence(timeout: 3))
+            let row = app.staticTexts[label].firstMatch
+            activate(window, row)
+            XCTAssertTrue(child.waitForNonExistence(timeout: 3), label)
+            child = row
         }
         XCTAssertFalse(safari.exists)
         XCTAssertTrue(app.staticTexts["Nothing selected"].exists)
@@ -439,6 +583,7 @@ final class CleanupReviewUITests: FixtureTestCase {
 
         safari.click()
         XCTAssertTrue(app.staticTexts["3 files selected · 160 MB"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["Get Info for header-background.webp"].isHittable)
         XCTAssertEqual(safari.value as? Int, 1)
         XCTAssertFalse(cookies.isEnabled)
         safari.click()

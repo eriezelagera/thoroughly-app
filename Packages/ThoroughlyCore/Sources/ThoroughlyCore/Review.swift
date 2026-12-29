@@ -9,6 +9,8 @@ public struct Entry: Identifiable, Sendable {
     public let modified: Date?
     public internal(set) var block: String?
     public internal(set) var isExcluded = false
+    /// Display evidence from this projection only. Never used for authorization or Explain.
+    public internal(set) var matchesChromiumLayout = false
     var subdirectories = [String]()
     public internal(set) var accessState: AccessDecision? = nil
     public internal(set) var inspectionTarget: InspectionTarget? = nil
