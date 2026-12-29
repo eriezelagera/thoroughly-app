@@ -37,14 +37,16 @@ public struct Rule: Hashable, Sendable, Identifiable {
     /// An exact host-validated installation may filter read-only observations.
     private let boundApplication: URL?
     // Rules are compared again at dispatch. Keep all policy fields in synthesized
-    // equality, including boundApplication, while ignoring even the presence of an icon.
+    // equality, including boundApplication, while ignoring display hints.
     private struct Presentation: Hashable, Sendable {
         let icon: AppIconHint?
+        let chromium: ChromiumLayout?
         static func == (_: Self, _: Self) -> Bool { true }
         func hash(into hasher: inout Hasher) {}
     }
     private let presentation: Presentation
     public var iconHint: AppIconHint? { presentation.icon }
+    var chromiumLayout: ChromiumLayout? { presentation.chromium }
     var app: String {
         if unit == .observation { return title }
         if category == "Xcode" { return category }
@@ -56,13 +58,15 @@ public struct Rule: Hashable, Sendable, Identifiable {
     init(_ title: String, _ category: String, _ url: URL, _ note: String,
          _ processes: [String] = [], reviewOnly: Bool = false, buildRoot: URL? = nil,
          finding: String? = nil, unit: UnitKind = .wholeFolder, payload: Payload = .cache,
-         explanation: RuleExplanation? = nil, boundApplication: URL? = nil, iconBundleID: String? = nil) {
+         explanation: RuleExplanation? = nil, boundApplication: URL? = nil, iconBundleID: String? = nil,
+         chromiumLayout: ChromiumLayout? = nil) {
         self.title = title
         self.explanation = explanation ?? .native(title: title, category: category, finding: finding, unit: unit)
         self.unit = unit
         self.boundApplication = unit == .observation ? boundApplication : nil
         let installation = self.boundApplication
-        presentation = Presentation(icon: iconBundleID.map { AppIconHint(bundleID: $0, installation: installation) })
+        presentation = Presentation(icon: iconBundleID.map { AppIconHint(bundleID: $0, installation: installation) },
+                                    chromium: chromiumLayout)
         self.payload = payload
         self.category = category
         self.url = url

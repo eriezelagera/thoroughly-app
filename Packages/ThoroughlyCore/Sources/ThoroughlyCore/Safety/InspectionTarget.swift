@@ -12,7 +12,7 @@ public struct InspectionTarget: Sendable {
         let rule: Rule
         let boundaries: EligibilityPolicy.Boundaries
         let dropped: URL?
-        let leftovers: Bool
+        let mode: ScanRequest.Mode
         var pluginToken: Data?
         var excludedLocations: Set<ScanLocation> = []
         var excludedPaths: Set<String> = []

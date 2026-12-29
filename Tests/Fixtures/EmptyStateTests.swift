@@ -92,8 +92,8 @@ final class EmptyStateTests: XCTestCase {
         for scenario in Scenario.allCases {
             for dark in [false, true] {
                 let model = ReviewModel()
-                Review.$emptyInventory.withValue(scenario == .empty || scenario == .incomplete) {
-                    model.start(leftovers: scenario == .incomplete)
+                Review.$emptyInventory.withValue(scenario == .empty) {
+                    Review.$partialInventory.withValue(scenario == .incomplete) { model.start() }
                 }
                 let deadline = ContinuousClock.now + .seconds(3)
                 while !model.idle && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
@@ -104,7 +104,7 @@ final class EmptyStateTests: XCTestCase {
                     model.toggle(try XCTUnwrap(state.visible.first))
                     model.query = "no matching filename"
                 }
-                XCTAssertTrue(try XCTUnwrap(model.selection).groups.isEmpty)
+                XCTAssertTrue(try XCTUnwrap(model.selection).sections.isEmpty)
                 XCTAssertEqual(state.snapshot.warning != nil, scenario == .incomplete)
                 XCTAssertEqual(model.selection?.hiddenCount, scenario == .hidden ? 1 : 0)
                 XCTAssertEqual(model.mayReview, scenario == .hidden)

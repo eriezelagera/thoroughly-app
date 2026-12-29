@@ -30,6 +30,7 @@ struct PathSafety {
     private(set) var chain: [Identity] = []
     private(set) var bytes: Int64 = 0
     private(set) var files = 0
+    private(set) var subdirectories = [String]()
     private(set) var newest = Date.distantPast
     private(set) var restricted = false
     private var digest = SHA256()
@@ -220,6 +221,7 @@ struct PathSafety {
         newest = max(newest, Date(timeIntervalSince1970: Double(time.tv_sec) + Double(time.tv_nsec) / 1e9))
         digest.update(data: Data("\(url.path.utf8.count)#\(url.path):\(Self.stamp(s));".utf8))
         if directory {
+            if depth > 0 { subdirectories.append(url.path) }
             ancestors.append(Identity(s))
             defer { ancestors.removeLast() }
             for name in try Self.children(fd, budget: budget) {

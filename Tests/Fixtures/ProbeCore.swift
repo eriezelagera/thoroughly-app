@@ -70,7 +70,7 @@ public enum ProbeCore {
         let visible = (try? anchor(root)) != nil
         let child = root.appendingPathComponent("Parent/Child")
         let path = (try? PathSafety.withTarget(child) { _, _ in true }) == true
-        let rules = RuleResolver.resolve(leftovers: false, discovery: Discovery(),
+        let rules = RuleResolver.resolve(mode: .caches, discovery: Discovery(),
                                          home: root, tmp: root, inventory: AppInventory())
         let scoped = rules.visible.contains { $0.url.path.hasPrefix(root.path + "/Library/") }
         let activity = (try? Activity.current()) != nil

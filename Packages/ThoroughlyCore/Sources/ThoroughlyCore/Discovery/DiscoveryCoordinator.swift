@@ -155,7 +155,7 @@ struct DiscoveryCoordinator: Sendable {
                       (0...Int64.max / 8192 / 512).contains(info.st_blocks) else { throw Gap.budget }
                 let time = Double(info.st_mtimespec.tv_sec) + Double(info.st_mtimespec.tv_nsec) / 1e9
                 files.append(.init(url: file, length: info.st_size, allocated: info.st_blocks * 512,
-                                   modified: Date(timeIntervalSince1970: time),
+                                   modified: Date(timeIntervalSince1970: time), createdOrChanged: info.pluginCreatedOrChanged,
                                    identity: PathSafety.Identity(info, target: true)))
             }
             try verify(fd, chain)

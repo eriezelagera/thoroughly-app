@@ -247,6 +247,20 @@ public actor PluginStore {
         }
     }
 
+    /// Commit the exact bundled group in one registry revision, including from a mixed state.
+    public func setEnabled(_ enabled: Bool, bundledGroup group: [Item], in state: State) throws -> State {
+        try change(state) { items in
+            guard group.count > 1, let bundle = group.first?.bundledApplicationID?.lowercased() else {
+                throw Check.changed
+            }
+            let indices = items.indices.filter {
+                items[$0].source == .builtin && items[$0].bundledApplicationID?.lowercased() == bundle
+            }
+            guard indices.map({ items[$0] }) == group else { throw Check.changed }
+            for index in indices { items[index].enabled = enabled }
+        }
+    }
+
     public func remove(_ id: String, in state: State) throws -> State {
         try change(state) { items in
             guard let i = items.firstIndex(where: { $0.id == id && $0.source != .builtin }) else { throw Check.changed }

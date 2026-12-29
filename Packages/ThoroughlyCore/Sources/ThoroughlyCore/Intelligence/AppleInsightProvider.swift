@@ -28,17 +28,30 @@ public struct AppleInsightProvider: InsightProvider {
         if #available(macOS 26, *) {
             if let unavailable { throw unavailable }
             try Task.checkCancellation()
-            let choices = input.alternatives
-            guard !choices.isEmpty else { throw InsightFailure.malformed }
             do {
+                if input.task == .explain && !input.usesPluginChoices {
+                    guard let context = input.context else { throw InsightFailure.malformed }
+                    let schema = try Self.explanationSchema(context)
+                    let session = LanguageModelSession(model: SystemLanguageModel.default, tools: [],
+                                                       instructions: Instructions(context.instructions))
+                    let output = try await session.respond(to: input.prompt, schema: schema,
+                        options: .init(temperature: 0.1, maximumResponseTokens: 160)).content
+                    try Task.checkCancellation()
+                    return try input.generated(purpose: output.value(String.self, forProperty: "purpose"),
+                                               impact: output.value(String.self, forProperty: "impact"))
+                }
+                let choices = input.alternatives
+                guard !choices.isEmpty else { throw InsightFailure.malformed }
                 let option = DynamicGenerationSchema(name: "Interpretation", anyOf: choices.keys.sorted())
                 let schema = try GenerationSchema(root: .init(name: "Answer", properties: [
                     .init(name: "interpretation", schema: option)
                 ]), dependencies: [])
                 try Task.checkCancellation()
                 let session = LanguageModelSession(model: SystemLanguageModel.default, tools: [], instructions: """
-                    Choose the best supported interpretation of file metadata. Render and thumbnail patterns
-                    can be related previews. Previews and build files may take time to regenerate.
+                    Choose the interpretation supported by the supplied category. A web category indicates
+                    cached website resources that may need to download again. It says nothing about sign-ins,
+                    cookies or browsing history. Render and thumbnail patterns can be related previews.
+                    Previews and build files may take time to regenerate. Size and age never establish purpose.
                     Choose uncertainty if evidence is insufficient. Never infer last use or recommend actions.
                     """)
                 let output = try await session.respond(to: input.prompt, schema: schema).content
@@ -57,6 +70,14 @@ public struct AppleInsightProvider: InsightProvider {
     }
 
     #if canImport(FoundationModels) && compiler(>=6.2)
+    @available(macOS 26, *)
+    static func explanationSchema(_ context: ExplanationContext) throws -> GenerationSchema {
+        try GenerationSchema(root: .init(name: "Explanation", properties: [
+            .init(name: "purpose", description: context.purposeGuide, schema: .init(type: String.self)),
+            .init(name: "impact", description: context.impactGuide, schema: .init(type: String.self))
+        ]), dependencies: [])
+    }
+
     @available(macOS 26, *)
     private static func failure(_ error: Error) -> InsightFailure {
         #if compiler(>=6.4)

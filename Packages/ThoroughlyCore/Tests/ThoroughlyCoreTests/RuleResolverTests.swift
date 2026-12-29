@@ -13,7 +13,7 @@ struct RuleResolverTests {
                          "CFBundleShortVersionString": "2.0"]
             try PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0)
                 .write(to: app.appendingPathComponent("Contents/Info.plist"))
-            let now = Date(timeIntervalSince1970: 1_800_000_000)
+            let now = PaperStudio.observed
             let groups = [("RenderPreviews", "render", [(260,54),(210,56),(190,56),(120,88)]),
                           ("Thumbnails", "heic", [(12,39),(20,41),(14,68)]),
                           ("Staging", "dat", [(40,122),(20,143)]),
@@ -27,11 +27,46 @@ struct RuleResolverTests {
                     let handle = try FileHandle(forWritingTo: file)
                     try handle.truncate(atOffset: UInt64(mb * 1_000_000))
                     try handle.close()
-                    try fm.setAttributes([.modificationDate: now.addingTimeInterval(Double(-age * 86400))], ofItemAtPath: file.path)
+                    let date = now.addingTimeInterval(Double(-age * 86400))
+                    try fm.setAttributes([.creationDate: date, .modificationDate: date], ofItemAtPath: file.path)
                 }
             }
             try test(s, app, base, now)
         }
+    }
+
+    @Test func preservedDatesDoNotAgeNewCopies() throws {
+        try sample { s, app, base, now in
+            let file = base.appendingPathComponent("Thumbnails/12.heic")
+            let old = Date().addingTimeInterval(-60 * 86400)
+            try FileManager.default.setAttributes([.creationDate: old, .modificationDate: old], ofItemAtPath: file.path)
+            let revision = try PluginValidator.personal(paper())
+            let rows = try RuleResolver.preview(revision, confirmedApp: app, home: s.root, now: Date())
+            #expect(!rows.contains { $0.url == file })
+            #expect(try RuleResolver.preview(revision, confirmedApp: app, home: s.root, now: now).contains { $0.url == file })
+        }
+    }
+
+    @Test func newCopyWithOldModificationIsExcluded() throws {
+        try sample { s, app, base, now in
+            let file = base.appendingPathComponent("Thumbnails/12.heic")
+            try FileManager.default.setAttributes([.creationDate: now.addingTimeInterval(-60)], ofItemAtPath: file.path)
+            let dates = try file.resourceValues(forKeys: [.creationDateKey, .contentModificationDateKey])
+            #expect(try #require(dates.creationDate) > now.addingTimeInterval(-3600))
+            #expect(try #require(dates.contentModificationDate) < now.addingTimeInterval(-30 * 86400))
+            let revision = try PluginValidator.personal(paper())
+            let rows = try RuleResolver.preview(revision, confirmedApp: app, home: s.root, now: now)
+            #expect(rows.count == 6)
+            #expect(!rows.contains { $0.url == file })
+        }
+    }
+
+    @Test func ageRequiresBothTimestampsAtCutoff() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let old = now.addingTimeInterval(-30 * 86400)
+        #expect(DiscoveryScope.File.matchesAge(createdOrChanged: old, modified: old, days: 30, at: now))
+        #expect(!DiscoveryScope.File.matchesAge(createdOrChanged: nil, modified: old, days: 30, at: now))
+        #expect(!DiscoveryScope.File.matchesAge(createdOrChanged: old, modified: old.addingTimeInterval(1), days: 30, at: now))
     }
 
     @Test func paperStudioDirectOnly() throws {

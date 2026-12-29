@@ -41,8 +41,13 @@ public extension PluginDocument.Pattern {
 /// A fixed line grammar, not a general YAML parser. No directives, evaluation, coercion or merging.
 public enum TemplateCodec {
     public static func encode(_ document: PluginDocument) throws -> String {
-        guard document.mode == .standard else { throw PluginIssue("mode", "YAML supports standard rules only. Use JSON.") }
         _ = try document.json()
+        return try editorText(document)
+    }
+
+    /// Display incomplete form values. Import, preview and export still require a validated document.
+    public static func editorText(_ document: PluginDocument) throws -> String {
+        guard document.mode == .standard else { throw PluginIssue("mode", "YAML supports standard rules only. Use JSON.") }
         func literal<T: Encodable>(_ value: T) throws -> String {
             String(decoding: try JSONEncoder().encode(value), as: UTF8.self)
         }

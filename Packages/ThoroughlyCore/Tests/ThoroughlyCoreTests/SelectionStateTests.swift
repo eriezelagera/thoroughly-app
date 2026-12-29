@@ -2,12 +2,197 @@ import Foundation
 import Testing
 @testable import ThoroughlyCore
 
+private func writeCache(_ names: [String], in root: URL) throws {
+    for name in names {
+        let url = root.appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("synthetic".utf8).write(to: url)
+    }
+}
+
+@Test(arguments: ["codex-cache", "codex-js", "steam-cache", "steam-code"])
+func chromiumLayoutOnlyChangesDisplay(_ id: String) throws {
+    try Sandbox().run { sandbox in
+        let catalog = try BuiltinCatalog.reviewed(BuiltinCatalog.resource())
+        let declaration = try #require(catalog.rules.first { $0.id == id })
+        let rule = declaration.resolve(home: sandbox.root, version: catalog.version)
+        let prefix = id == "steam-cache" ? "Cache_Data/" : id == "steam-code" ? "js/" : ""
+        let markers = ["index", "index-dir/the-real-index"]
+        try writeCache(markers.map { prefix + $0 }, in: rule.url)
+        if id == "steam-code" { try writeCache(markers.map { "wasm/" + $0 }, in: rule.url) }
+        func scan() -> ScanSnapshot { ScanSnapshot.build(rules: [rule], activity: inactive) }
+        #expect(SelectionState(scan()).visible.first?.matchConfidence == .unknown)
+        try writeCache(["_0", "_1", "_s"].map { prefix + "0123456789abcdef" + $0 }, in: rule.url)
+        let snapshot = scan()
+        var state = SelectionState(snapshot)
+        let row = try #require(state.visible.first)
+        #expect(state.complete)
+        #expect(row.matchConfidence == .high)
+        #expect(row.accessState == .protected)
+        #expect(row.block == snapshot.entries.first?.block)
+        #expect(!row.selectable)
+        state.toggle(row)
+        state.selectAllVisible()
+        #expect(state.selected.isEmpty && state.eligibleBytes == 0)
+        #expect(SelectionPlan(state.snapshot, selecting: [row.id]) == nil)
+        #expect(throws: Check.unsafe) { try Review.authorize(row, activity: inactive) }
+        let children = state.children(of: row)
+        let child = try #require(children.first)
+        #expect(InsightFacts(file: child, parentID: row.id, state: state) == nil)
+        let before = try #require(snapshot.entries.first)
+        #expect(InsightFacts(row, now: .distantPast, children: children) ==
+                InsightFacts(before, now: .distantPast, children: children))
+        let group = try #require(ReviewGroup.partition([row], by: \.appName).first)
+        let facts = try #require(InsightFacts(summary: group, scan: snapshot.request, state: state))
+        #expect(facts.input(for: .explain)?.canGenerateExplanation == false)
+
+        let excluded = SelectionState(snapshot, exclusions: [.init(.app, row.appName)])
+        #expect(excluded.snapshot.entries.first?.matchConfidence == .high)
+        #expect(excluded.excludedCount == 1 && excluded.visible.isEmpty)
+        let partial = SelectionState(.build(rules: [rule], activity: nil))
+        #expect(!partial.complete && partial.visible.first?.matchConfidence == .high)
+        let busy = Activity(files: [rule.id], processes: [])
+        let active = try #require(SelectionState(.build(rules: [rule], activity: busy)).visible.first)
+        #expect(active.matchConfidence == .high && !active.selectable)
+        #expect(active.block?.contains(Check.open.localizedDescription) == true)
+
+        let incomplete = ScanSnapshot(snapshot.request, .complete, entries: snapshot.entries,
+                                      findings: Array(snapshot.findings.dropLast()))
+        #expect(SelectionState(incomplete).visible.first?.matchConfidence == .unknown)
+        let unexpected = ["codex-cache": "index-dir/unexpected", "codex-js": "preferences.sqlite",
+                          "steam-cache": "Cookies", "steam-code": "session/01"]
+        try writeCache([try #require(unexpected[id])], in: rule.url)
+        let mixed = try #require(SelectionState(scan()).visible.first)
+        #expect(mixed.matchConfidence == .unknown && !mixed.selectable)
+    }
+}
+
+@Test(arguments: ["FEDCBA9876543210_0", "0123456789abcdef_2", "0123456789abcdef_0\n",
+                  "index-dir/0123456789abcdef_0", "Cache_Data/index", "wasm/index"])
+func chromiumRejectsUnexpectedSteamCodeEntries(_ extra: String) throws {
+    try Sandbox().run { sandbox in
+        let catalog = try BuiltinCatalog.reviewed(BuiltinCatalog.resource())
+        let declaration = try #require(catalog.rules.first { $0.id == "steam-code" })
+        let rule = declaration.resolve(home: sandbox.root, version: catalog.version)
+        try writeCache(["js/index", "js/index-dir/the-real-index", "js/0123456789abcdef_0",
+                        extra.hasPrefix("wasm/") ? extra : "js/" + extra], in: rule.url)
+        let state = SelectionState(.build(rules: [rule], activity: inactive))
+        let row = try #require(state.visible.first)
+        #expect(row.files == 4 && row.matchConfidence == .unknown && !row.selectable)
+    }
+}
+
+@Test func chromiumEvidenceRequiresExactDeclarationAndTree() throws {
+    try Sandbox().run { sandbox in
+        let catalog = try BuiltinCatalog.reviewed(BuiltinCatalog.resource())
+        let declaration = try #require(catalog.rules.first { $0.id == "codex-cache" })
+        let rule = declaration.resolve(home: sandbox.root, version: catalog.version)
+        let copy = Rule(rule.title, rule.category, rule.url, rule.note, rule.processes, payload: .web,
+                        explanation: rule.explanation, iconBundleID: rule.iconHint?.bundleID)
+        #expect(Set([rule, copy]).count == 1)
+        func row(_ target: Rule) throws -> Entry {
+            try #require(SelectionState(.build(rules: [target], activity: inactive)).visible.first)
+        }
+        try writeCache(["0123456789abcdef_0"], in: rule.url)
+        let eligible = try row(rule)
+        #expect(eligible.selectable && eligible.matchConfidence == .high)
+        try writeCache(["index"], in: rule.url)
+        #expect(try row(rule).matchConfidence == .unknown)
+        try writeCache(["index-dir/the-real-index"], in: rule.url)
+        #expect(try row(rule).matchConfidence == .high)
+        #expect(try row(copy).matchConfidence == .unknown)
+        try FileManager.default.createDirectory(at: rule.url.appendingPathComponent("js"), withIntermediateDirectories: false)
+        #expect(try row(rule).matchConfidence == .unknown)
+    }
+}
+
 private func website(_ name: String, _ size: Int64, locked: Bool = false) -> Entry {
     let url = URL(fileURLWithPath: "/Sample/Website Cache/Images/" + name)
     let rule = Rule("Safari • Website Cache", "Website Cache", url, "Regenerated",
                     reviewOnly: locked, unit: .independentFile)
     return Entry(rule: rule, bytes: size * 1_000_000, files: 1, modified: nil,
                  block: locked ? "Protected" : nil, fingerprint: Data(), chain: [])
+}
+
+@Test func longWildcardPreviewMatchesProjectionAcrossLargeResults() {
+    let target = website("header.webp", 1)
+    let rows = (0..<10_000).map { website("image-\($0).avif", 1) } + [target]
+    let snapshot = ScanSnapshot(ScanRequest(), .complete, entries: rows)
+    let rule = ResultExclusion(.path, String(repeating: "*", count: 4091) + ".WEBP")
+    #expect(rule.valid)
+    let state = SelectionState(snapshot, exclusions: [rule])
+    #expect(state.excludedCount == 1)
+    #expect(state.preview(rule).map(\.id) == [target.id])
+}
+
+@Test func resultExclusionsPreviewEveryGroupAndLockOnlyWholeMatches() throws {
+    let a = website("header-background.webp", 84), b = website("photo.avif", 56)
+    let snapshot = ScanSnapshot(ScanRequest(), .complete, entries: [a, b])
+    let rule = ResultExclusion(.filename, "H*der*.WEBP")
+    var state = SelectionState(snapshot, exclusions: [rule])
+    #expect(state.visible.map(\.id) == [b.id])
+    #expect(state.eligibleBytes == b.bytes)
+    state.query = "photo"
+    #expect(state.preview(rule).map(\.id) == [a.id])
+    #expect(state.preview(.init(.app, a.appName)).count == 2)
+    #expect(state.preview(.init(.folder, a.location)).count == 2)
+    #expect(state.preview(.init(.folder, String(a.location.dropLast()))).isEmpty)
+    #expect(state.preview(.init(.path, "*/Website Cache/*/*.avif")).map(\.id) == [b.id])
+    #expect(state.preview(.init(.filename, "***")).count == 2)
+    #expect(state.preview(.init(.filename, "H**der***.WEBP")).map(\.id) == [a.id])
+    #expect(state.preview(.init(.filename, "photo*oto.avif")).isEmpty)
+    #expect(!ResultExclusion(.filename, "images/*").valid)
+    #expect(!ResultExclusion(.path, " ").valid)
+    state.query = ""
+    state.filter = .excluded
+    #expect(state.visible.map(\.id) == [a.id])
+    state.toggle(a)
+    state.toggleVisible(snapshot.entries)
+    #expect(state.selected.isEmpty)
+    #expect(SelectionPlan(state.snapshot, selecting: [a.id]) == nil)
+}
+
+@Test func unicodeCaseEquivalentExclusionsProtectCompilerFolder() throws {
+    try Sandbox().run { s in
+        let folder = s.root.appendingPathComponent("Studio", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        let file = "Module-ABCDEF12.swiftmodule"
+        try Data("generated".utf8).write(to: folder.appendingPathComponent(file))
+        let root = Rule("Studio", "Fixtures", folder, "Generated", payload: .compiler)
+        let snapshot = ScanSnapshot.build(rules: [root], activity: inactive)
+        let baseline = SelectionState(snapshot)
+        try #require(baseline.visible.first?.selectable == true)
+        // U+017F (long s) folds to s, but lowercasing alone leaves it unchanged.
+        for rule in [ResultExclusion(.filename, "*ſwiftmodule"), .init(.path, "*/ſtudio/*"),
+                     .init(.filename, "Module-ABCDEF12.ſwiftmodule"), .init(.folder, s.root.path + "/ſtudio")] {
+            #expect(baseline.preview(rule).map(\.id) == [root.id])
+            var state = SelectionState(snapshot, exclusions: [rule])
+            #expect(state.excludedCount == 1)
+            state.toggleVisible(state.snapshot.entries)
+            #expect(state.selected.isEmpty)
+            #expect(SelectionPlan(state.snapshot, selecting: [root.id]) == nil)
+        }
+    }
+}
+
+@Test func exclusionOfChildOrEmptyDirectoryProtectsTheEntireUnit() throws {
+    try Sandbox().run { s in
+        let root = s.rules[0]
+        try FileManager.default.createDirectory(at: root.url.appendingPathComponent("Cache"),
+                                                withIntermediateDirectories: false)
+        let snapshot = ScanSnapshot.build(rules: s.rules, activity: inactive)
+        let baseline = SelectionState(snapshot)
+        let entry = try #require(baseline.visible.first { $0.id == root.id })
+        #expect(entry.selectable)
+        let child = try #require(baseline.children(of: entry).first)
+        for rule in [ResultExclusion(.filename, child.url.lastPathComponent), .init(.path, "*/first/cache"),
+                     .init(.path, child.url.path), .init(.folder, root.id + "/Cache")] {
+            let state = SelectionState(snapshot, exclusions: [rule])
+            #expect(baseline.preview(rule).map(\.id) == state.snapshot.entries.filter(\.isExcluded).map(\.id))
+            #expect(!state.visible.contains { $0.id == root.id })
+            #expect(SelectionPlan(state.snapshot, selecting: [root.id]) == nil)
+        }
+    }
 }
 
 @Test func exactSafariUnitsSurviveProjectionAndConfirmation() throws {
@@ -21,7 +206,7 @@ private func website(_ name: String, _ size: Int64, locked: Bool = false) -> Ent
     state.toggle(d)
     for grouping in ReviewGrouping.allCases {
         state.grouping = grouping
-        #expect(state.groups.flatMap(\.rows).count == 4)
+        #expect(state.sections.flatMap(\.groups).flatMap(\.rows).count == 4)
         #expect(state.selectedBytes == 104_000_000)
         #expect(state.mark(for: state.visible) == .mixed)
     }
@@ -101,6 +286,8 @@ private func website(_ name: String, _ size: Int64, locked: Bool = false) -> Ent
         #expect(blocked.accessState == .needed && !blocked.selectable)
         #expect(blocked.inspectionTarget?.accepts(folder.url) == true)
         let granted = try #require(blocked.inspectionTarget)
+        let excluded = SelectionState(denied, exclusions: [.init(.folder, folder.id)])
+        #expect(excluded.snapshot.entries.first { $0.id == folder.id }?.inspectionTarget == nil)
         let scoped = Review.inventory(ScanRequest(inspection: granted), activity: inactive) { _ in
             Issue.record("A grant must not enumerate unrelated roots")
             return RuleResolver(visible: [], constraints: [])
@@ -119,6 +306,34 @@ private func website(_ name: String, _ size: Int64, locked: Bool = false) -> Ent
     }
 }
 
+@Test func selectAllPreservesHiddenAndFrozenChoices() throws {
+    let a = website("first.webp", 1), b = website("second.webp", 2)
+    let rows = [a, b, website("locked.webp", 3, locked: true), website("excluded.webp", 4)]
+    let snapshot = ScanSnapshot(ScanRequest(), .complete, entries: rows)
+    var state = SelectionState(snapshot, exclusions: [.init(.filename, "excluded.webp")])
+    state.query = "first"
+    state.selectAllVisible()
+    state.selectAllVisible()
+    #expect(state.selected == [a.id])
+    state.query = "second"
+    state.selectAllVisible()
+    #expect(state.hiddenCount == 1)
+    state.query = ""
+    state.selectAllVisible()
+    state.filter = .excluded
+    state.selectAllVisible()
+    #expect(state.selected == [a.id, b.id])
+    state.filter = .all
+    state.toggle(b)
+    let frozen = state.freeze()
+    let plan = try #require(frozen)
+    state.selectAllVisible()
+    #expect(state.selected == [a.id] && state.plan?.id == plan.id)
+    var partial = SelectionState(ScanSnapshot(ScanRequest(), .partial([.budget]), entries: rows))
+    partial.selectAllVisible()
+    #expect(partial.selected.isEmpty)
+}
+
 @Test func childSearchCannotPromoteAFileToWholeFolderConsent() throws {
     try Sandbox().run { s in
         var state = SelectionState(ScanSnapshot.build(rules: s.rules, activity: inactive))
@@ -130,6 +345,8 @@ private func website(_ name: String, _ size: Int64, locked: Bool = false) -> Ent
         #expect(state.visible.map(\.id) == [row.id])
         #expect(state.visibleChildren(of: row).map(\.url) == [file.url])
         #expect(!state.canChoose(row))
+        state.selectAllVisible()
+        #expect(state.selected.isEmpty)
         state.toggle(row)
         #expect(state.selected.isEmpty)
         state.toggleVisible(state.visible)

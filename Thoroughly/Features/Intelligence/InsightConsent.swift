@@ -8,9 +8,9 @@ import ThoroughlyCore
 @MainActor @Observable
 final class InsightConsent {
     static let key = "OnDeviceAIDisclosure"
-    private static let version = "v1-age-size-type-preview-pair"
+    private static let version = "v2-explain-formats-quantity"
     private let domain: String
-    private let preferences: UserDefaults
+    private let preferences: UserDefaults?
     private let provider: any InsightProvider
     private let timeout: Duration
     private(set) var enabled = false
@@ -25,12 +25,18 @@ final class InsightConsent {
         self.domain = domain
         self.provider = provider
         self.timeout = timeout
-        preferences = UserDefaults(suiteName: domain)!
+        preferences = Self.store(for: domain)
         refresh()
     }
 
+    /// Foundation rejects the running app's own identifier as a suite name.
+    static func store(for domain: String) -> UserDefaults? {
+        guard !domain.isEmpty, domain != UserDefaults.globalDomain else { return nil }
+        return domain == Bundle.main.bundleIdentifier ? .standard : UserDefaults(suiteName: domain)
+    }
+
     private var agreed: Bool {
-        preferences.persistentDomain(forName: domain)?[Self.key] as? String == Self.version
+        preferences?.persistentDomain(forName: domain)?[Self.key] as? String == Self.version
     }
 
     func refresh() {
@@ -44,6 +50,7 @@ final class InsightConsent {
     func setEnabled(_ value: Bool) {
         reset()
         enabled = false
+        guard let preferences else { return }
         if value {
             preferences.set(Self.version, forKey: Self.key)
             enabled = agreed
@@ -72,7 +79,7 @@ final class InsightConsent {
 
     /// One explicit click owns one request. Supersession, timeout and navigation retire the
     /// token before cancellation. Even a non-cooperative provider cannot publish a late reply.
-    func start(_ input: InsightInput, for id: UUID) {
+    func start(_ input: InsightInput, for id: UUID, isCurrent: @escaping @MainActor () -> Bool = { true }) {
         refresh()
         guard enabled, !running(id) else { return }
         reset()
@@ -83,8 +90,11 @@ final class InsightConsent {
         task = Task { [weak self, provider] in
             self?.refresh()
             guard self?.generation == token, !Task.isCancelled else { return }
+            guard isCurrent() else { self?.clear(id); return }
             do {
                 let proposal = try await provider.generate(input)
+                guard self?.generation == token else { return }
+                guard isCurrent() else { self?.clear(id); return }
                 let answer = try input.validate(proposal)
                 self?.finish(token, .success(answer))
             } catch {

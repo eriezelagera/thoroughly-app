@@ -6,9 +6,9 @@ final class FolderAccessUITests: FixtureTestCase {
         let app = try fixture()
         app.launchArguments = ["--journal", id, "--access", scenario]
         launchFixture(app)
-        XCTAssertTrue(app.buttons["Scan All Caches"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Scan My Mac"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.sheets.count, 0)
-        app.buttons["Scan All Caches"].click()
+        app.buttons["Scan My Mac"].click()
         XCTAssertTrue(app.staticTexts["Partial scan · Access needed"].waitForExistence(timeout: 5))
         expand(app, "Demo")
         expand(app, "Images")
@@ -22,6 +22,19 @@ final class FolderAccessUITests: FixtureTestCase {
 
     func testWrongFolderAndExplicitRetry() throws {
         let app = try launch("--wrong")
+        app.buttons["Details for Demo • Preview"].click()
+        let sheet = app.sheets.firstMatch
+        let help = sheet.staticTexts["inspection.privacyHelp"]
+        XCTAssertTrue(help.waitForExistence(timeout: 4))
+        XCTAssertTrue((help.value as? String ?? help.label).contains("Privacy & Security → Files & Folders"))
+        XCTAssertTrue(sheet.buttons["Grant Access…"].isEnabled)
+        let shot = XCTAttachment(screenshot: sheet.screenshot())
+        shot.name = "Folder access guidance"
+        shot.lifetime = .keepAlways
+        add(shot)
+        sheet.buttons["Skip"].click()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Review…"].isEnabled)
         request(app)
         XCTAssertTrue(app.staticTexts["Choose only the folder shown in Details."].waitForExistence(timeout: 5))
         request(app)
@@ -41,7 +54,7 @@ final class FolderAccessUITests: FixtureTestCase {
 
     private func reviewAfterGrant(_ app: XCUIApplication) {
         request(app)
-        XCTAssertTrue(app.links["Show all caches"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.links["Scan My Mac"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Review…"].isEnabled)
         expand(app, "Demo")
         expand(app, "Images")
@@ -77,10 +90,16 @@ final class FolderAccessUITests: FixtureTestCase {
         let app = try fixture()
         app.launchArguments = ["--journal", UUID().uuidString, "--busy"]
         launchFixture(app)
-        app.buttons["Scan All Caches"].click()
+        app.buttons["Scan My Mac"].click()
         expand(app, "Preview")
         expand(app, "Tests")
         XCTAssertTrue(app.staticTexts["In use"].exists)
+        app.buttons["Details for Preview"].click()
+        let sheet = app.sheets.firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 3))
+        XCTAssertFalse(sheet.staticTexts["inspection.privacyHelp"].exists)
+        sheet.buttons["Done"].click()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 3))
         app.buttons["Rescan"].click()
         expand(app, "Preview")
         expand(app, "Tests")

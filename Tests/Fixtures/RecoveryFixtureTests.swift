@@ -27,7 +27,7 @@ import Testing
         let state = SelectionState(snapshot)
         #expect(state.selected.isEmpty && state.plan == nil)
     }
-    for scoped in [ScanRequest(leftovers: true), ScanRequest(dropped: paper.app, confirmedInventory: true)] {
+    for scoped in [ScanRequest(mode: .leftovers), ScanRequest(dropped: paper.app, confirmedInventory: true)] {
         let rejected = RecoveryFixture.discoveryInventory(scoped, store: reopened, now: paper.now)
         #expect(rejected.request.generation == scoped.generation)
         #expect(rejected.coverage == .failed(.unavailable) && rejected.entries.isEmpty)

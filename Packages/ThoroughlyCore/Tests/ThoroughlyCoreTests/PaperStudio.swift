@@ -3,7 +3,9 @@ import Foundation
 /// Lengths are sparse, decimal MB. The oracle does not assume a block size.
 struct PaperStudio {
     let root: URL
-    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    // Inode change time cannot be backdated. Observe generated files from a simulated later date.
+    static let observed = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down) + 400 * 86400)
+    let now = Self.observed
     let id = "com.paperstudio.mac"
     var app: URL { root.appendingPathComponent("Paper Studio.app") }
     var cache: URL { root.appendingPathComponent("Library/Caches/" + id) }
@@ -23,8 +25,8 @@ struct PaperStudio {
                 let handle = try FileHandle(forWritingTo: file)
                 try handle.truncate(atOffset: UInt64(pair.0 * 1_000_000))
                 try handle.close()
-                try fm.setAttributes([.modificationDate: now.addingTimeInterval(Double(-pair.1 * 86400))],
-                                     ofItemAtPath: file.path)
+                let date = now.addingTimeInterval(Double(-pair.1 * 86400))
+                try fm.setAttributes([.creationDate: date, .modificationDate: date], ofItemAtPath: file.path)
             }
         }
         try folder(cache.appendingPathComponent("RenderPreviews"), "render", [(260,54),(210,56),(190,56),(120,88)])

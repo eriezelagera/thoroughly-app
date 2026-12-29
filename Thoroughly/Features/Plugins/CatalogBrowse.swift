@@ -96,7 +96,7 @@ struct CatalogBrowse: View {
                 .frame(maxWidth: .infinity, alignment: .leading).padding()
             List {
                 bundled(official)
-            }.listStyle(.plain).searchable(text: $search, prompt: "Search plugins")
+            }.listStyle(.plain)
                 .overlay {
                     if official.isEmpty {
                         if search.isEmpty {
@@ -121,18 +121,6 @@ struct CatalogBrowse: View {
                 } else {
                     Text("Check GitHub for the same public catalog and rules as everyone else. GitHub sees your network address. No app list or scan results are sent.")
                     Button("Allow Catalog Checks") { manager.allowChecks = true }
-                }
-                if let status = manager.checkStatus {
-                    Text(verbatim: status).foregroundStyle(.secondary)
-                }
-                if state.downloadsPending {
-                    Text("Download incomplete. Check again to finish. Revocations still apply.")
-                    if !state.savedCatalog.isEmpty {
-                        Text("Previously available · \(state.savedCatalog.map(\.document.name).joined(separator: ", "))")
-                            .lineLimit(2).foregroundStyle(.secondary)
-                    }
-                } else if manager.checkStatus == nil, let sequence = state.sequence {
-                    Text("Saved catalog \(sequence) · May be stale").foregroundStyle(.secondary)
                 }
             }.padding().frame(maxWidth: .infinity, alignment: .leading)
             .task(id: manager.automaticChecks) {
@@ -162,12 +150,37 @@ struct CatalogBrowse: View {
                                 Button("View Installed") { manager.detail = installed }
                             }
                         } else { Button("View") { manager.view(offer) } }
-                    }.padding(.vertical, 10).disabled(manager.checking)
+                    }.padding(.vertical, 10)
+                    .contentShape(Rectangle())
+                    .contextMenu {
+                        Button("Get Info") {
+                            if let installed, state.update(for: offer.id) == nil {
+                                manager.detail = installed
+                            } else {
+                                manager.view(offer)
+                            }
+                        }
+                    }
+                    .disabled(manager.checking)
                 }
                 if offers.isEmpty && search.isEmpty { emptyCatalog }
                 bundled(official)
-            }.listStyle(.plain).searchable(text: $search, prompt: "Search plugins")
+            }.listStyle(.plain)
                 .overlay { if offers.isEmpty && official.isEmpty && !search.isEmpty { ContentUnavailableView.search(text: search) } }
+            VStack(alignment: .leading, spacing: 4) {
+                if let status = manager.checkStatus {
+                    Text(verbatim: status).foregroundStyle(.secondary)
+                }
+                if state.downloadsPending {
+                    Text("Download incomplete. Check again to finish. Revocations still apply.")
+                    if !state.savedCatalog.isEmpty {
+                        Text("Previously available · \(state.savedCatalog.map(\.document.name).joined(separator: ", "))")
+                            .lineLimit(2).foregroundStyle(.secondary)
+                    }
+                } else if manager.checkStatus == nil, let sequence = state.sequence {
+                    Text("Saved catalog \(sequence) · May be stale").foregroundStyle(.secondary)
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
         }
     }
 
@@ -175,7 +188,7 @@ struct CatalogBrowse: View {
         if !items.isEmpty {
             Section("Included with Thoroughly") {
                 ForEach(items) { group in
-                    PluginGroupRow(group: group, manager: manager, search: search)
+                    PluginGroupRow(group: group, manager: manager, search: search, browsing: true)
                 }
             }
         }
