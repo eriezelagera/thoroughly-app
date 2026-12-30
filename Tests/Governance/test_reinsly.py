@@ -46,7 +46,7 @@ class ProjectRoutingTests(unittest.TestCase):
         self.assertEqual((role["model"], role["model_reasoning_effort"]), ("gpt-6.2-sol", "high"))
 
     def test_no_second_event_or_continuity_owner(self):
-        self.assertEqual(POLICY["continuity"]["owner"], "provider")
+        self.assertEqual(POLICY["continuity"]["owner"], "none")
         self.assertEqual(POLICY["continuity"]["checkpoint_dir"], ".agents/local")
         for event in ("session_start", "pre_tool_use", "post_tool_use"):
             self.assertIs(POLICY["hooks"][event], False)
