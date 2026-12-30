@@ -1,255 +1,988 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 3,
   "version": "1.0.0",
-  "rules": [
+  "plugins": [
     {
-      "id": "npm-packages",
-      "adapter": "npm",
-      "label": "npm packages",
-      "components": [
-        ".npm",
-        "_cacache"
-      ],
-      "note": "Future installs may need to download packages again.",
-      "purpose": "Stores package data for reuse by npm.",
-      "impact": "Future installs may download packages again."
+      "schemaVersion": 3,
+      "id": "thoroughly.npm",
+      "version": "1.0.0",
+      "minimumHostVersion": "0.1.0",
+      "name": "npm",
+      "detection": {
+        "type": "filesystem",
+        "tool": "npm"
+      },
+      "rules": {
+        "npm-packages": {
+          "name": "npm packages",
+          "discovery": {
+            "root": "home",
+            "components": [
+              ".npm",
+              "_cacache"
+            ]
+          },
+          "validation": {
+            "profile": "npm-content-addressed"
+          },
+          "preview": {
+            "type": "inventory"
+          },
+          "cleanup": {
+            "type": "trash",
+            "unit": "whole-folder"
+          },
+          "note": "Future installs may need to download packages again.",
+          "purpose": "Stores package data for reuse by npm.",
+          "impact": "Future installs may download packages again."
+        }
+      },
+      "package": {
+        "processes": [
+          "npm",
+          "node",
+          "npx"
+        ],
+        "payload": "contentAddressed",
+        "exclusion": ".npm",
+        "disposition": "legacyFolder"
+      }
     },
     {
-      "id": "npx-tools",
-      "adapter": "npx",
-      "label": "npx tools",
-      "components": [
-        ".npm",
-        "_npx"
-      ],
-      "note": "Future installs may need to download packages again.",
-      "purpose": "Stores copies of tools used by npx.",
-      "impact": "The tool may need to download again."
+      "schemaVersion": 3,
+      "id": "thoroughly.npx",
+      "version": "1.0.0",
+      "minimumHostVersion": "0.1.0",
+      "name": "npx",
+      "detection": {
+        "type": "filesystem",
+        "tool": "npx"
+      },
+      "rules": {
+        "npx-tools": {
+          "name": "npx tools",
+          "discovery": {
+            "root": "home",
+            "components": [
+              ".npm",
+              "_npx"
+            ]
+          },
+          "validation": {
+            "profile": "cache"
+          },
+          "preview": {
+            "type": "inventory"
+          },
+          "cleanup": {
+            "type": "trash",
+            "unit": "whole-folder"
+          },
+          "note": "Future installs may need to download packages again.",
+          "purpose": "Stores copies of tools used by npx.",
+          "impact": "The tool may need to download again."
+        }
+      },
+      "package": {
+        "processes": [
+          "npm",
+          "node",
+          "npx"
+        ],
+        "payload": "cache",
+        "disposition": "legacyFolder"
+      }
     },
     {
-      "id": "brew-downloads",
-      "adapter": "homebrew",
-      "label": "Homebrew downloads",
-      "components": [
-        "Library",
-        "Caches",
-        "Homebrew",
-        "downloads"
-      ],
-      "note": "Cached installers only. Homebrew may recreate download links later.",
-      "purpose": "Stores downloaded Homebrew installers.",
-      "impact": "Future installs may need another download."
+      "schemaVersion": 3,
+      "id": "thoroughly.homebrew",
+      "version": "1.0.0",
+      "minimumHostVersion": "0.1.0",
+      "name": "Homebrew",
+      "detection": {
+        "type": "executable",
+        "tool": "brew"
+      },
+      "operations": {
+        "locate": {
+          "capability": "manager.resolve-directory",
+          "operationVersion": 1,
+          "arguments": [
+            "--cache"
+          ]
+        },
+        "preview": {
+          "capability": "manager.preview-cleanup",
+          "operationVersion": 1,
+          "arguments": [
+            "cleanup",
+            "--dry-run"
+          ],
+          "environment": {
+            "HOMEBREW_NO_AUTOREMOVE": "1"
+          }
+        },
+        "cleanup": {
+          "capability": "manager.cleanup",
+          "operationVersion": 1,
+          "arguments": [
+            "cleanup"
+          ],
+          "environment": {
+            "HOMEBREW_NO_AUTOREMOVE": "1"
+          }
+        }
+      },
+      "rules": {
+        "brew-downloads": {
+          "name": "Homebrew downloads",
+          "discovery": {
+            "root": "home",
+            "components": [
+              "Library",
+              "Caches",
+              "Homebrew"
+            ],
+            "operation": "locate",
+            "append": [
+              "downloads"
+            ]
+          },
+          "validation": {
+            "profile": "digest-files",
+            "suffixes": [
+              "tar.gz",
+              "tar.bz2",
+              "tar.xz",
+              "tar.zst",
+              "zip",
+              "tgz",
+              "dmg",
+              "pkg",
+              "bottle_manifest.json"
+            ]
+          },
+          "preview": {
+            "operation": "preview",
+            "type": "dry-run"
+          },
+          "cleanup": {
+            "operation": "cleanup",
+            "scope": "installation",
+            "recovery": "unavailable"
+          },
+          "note": "Cached installers only. Homebrew may recreate download links later.",
+          "purpose": "Stores downloaded Homebrew installers.",
+          "impact": "Future installs may need another download."
+        }
+      },
+      "package": {
+        "processes": [
+          "brew",
+          "ruby"
+        ],
+        "payload": "cache",
+        "inspectionProcesses": [],
+        "scopeNote": "Only the downloads folder was measured. Homebrew hasn’t confirmed the cache location.",
+        "confidence": "High · Homebrew download names",
+        "warning": "Preview first. Cleanup can remove old package versions, logs and downloads outside this folder. This command keeps unused dependencies.",
+        "disposition": "legacyFolder"
+      }
     },
     {
-      "id": "pip-downloads",
-      "adapter": "pip",
-      "label": "pip downloads",
-      "components": [
-        "Library",
-        "Caches",
-        "pip",
-        "http-v2"
-      ],
-      "note": "Future installs may need to download packages again.",
-      "purpose": "Stores downloaded Python package responses.",
-      "impact": "Future installs may need another download."
+      "schemaVersion": 3,
+      "id": "thoroughly.pip",
+      "version": "1.0.0",
+      "minimumHostVersion": "0.1.0",
+      "name": "pip",
+      "detection": {
+        "type": "filesystem",
+        "tool": "pip"
+      },
+      "rules": {
+        "pip-downloads": {
+          "name": "pip downloads",
+          "discovery": {
+            "root": "home",
+            "components": [
+              "Library",
+              "Caches",
+              "pip",
+              "http-v2"
+            ]
+          },
+          "validation": {
+            "profile": "cache"
+          },
+          "preview": {
+            "type": "inventory"
+          },
+          "cleanup": {
+            "type": "trash",
+            "unit": "whole-folder"
+          },
+          "note": "Future installs may need to download packages again.",
+          "purpose": "Stores downloaded Python package responses.",
+          "impact": "Future installs may need another download."
+        }
+      },
+      "package": {
+        "processes": [
+          "pip",
+          "python"
+        ],
+        "payload": "cache",
+        "disposition": "legacyFolder"
+      }
     },
     {
-      "id": "gradle-jars",
-      "adapter": "gradle",
-      "label": "Gradle JAR cache",
-      "components": [
-        ".gradle",
-        "caches",
-        "jars-9"
-      ],
-      "note": "Gradle may regenerate JARs on the next build.",
-      "purpose": "Stores generated Java archives for Gradle builds.",
-      "impact": "The next build may take longer."
+      "schemaVersion": 3,
+      "id": "thoroughly.gradle",
+      "version": "1.0.0",
+      "minimumHostVersion": "0.1.0",
+      "name": "Gradle",
+      "detection": {
+        "type": "filesystem",
+        "tool": "gradle"
+      },
+      "rules": {
+        "gradle-jars": {
+          "name": "Gradle JAR cache",
+          "discovery": {
+            "root": "home",
+            "components": [
+              ".gradle",
+              "caches",
+              "jars-9"
+            ]
+          },
+          "validation": {
+            "profile": "cache"
+          },
+          "preview": {
+            "type": "inventory"
+          },
+          "cleanup": {
+            "type": "trash",
+            "unit": "whole-folder"
+          },
+          "note": "Gradle may regenerate JARs on the next build.",
+          "purpose": "Stores generated Java archives for Gradle builds.",
+          "impact": "The next build may take longer."
+        }
+      },
+      "package": {
+        "processes": [
+          "java",
+          "gradle",
+          "idea"
+        ],
+        "payload": "cache",
+        "exclusion": ".gradle",
+        "versioned": {
+          "children": [
+            "transforms",
+            "generated-gradle-jars"
+          ],
+          "note": "Generated Gradle files. The next build may take longer.",
+          "applications": [
+            "com.jetbrains.intellij",
+            "com.jetbrains.intellij.ce",
+            "com.google.android.studio"
+          ]
+        },
+        "disposition": "legacyFolder"
+      }
     },
     {
-      "id": "steam-cache",
-      "adapter": "steam",
-      "label": "Steam • Cache",
-      "components": [
-        "Library",
-        "Caches",
-        "Steam",
-        "config",
-        "htmlcache",
-        "Default",
-        "Cache"
-      ],
-      "note": "Web interface cache. Excludes games, saves and account settings.",
-      "purpose": "Stores resources used by the Steam web interface.",
-      "impact": "The interface may load more slowly while resources are fetched."
+      "schemaVersion": 3,
+      "id": "thoroughly.steam",
+      "version": "1.0.0",
+      "minimumHostVersion": "0.1.0",
+      "name": "Steam",
+      "detection": {
+        "type": "application",
+        "bundleID": "com.valvesoftware.steam"
+      },
+      "rules": {
+        "steam-cache": {
+          "name": "Steam • Cache",
+          "discovery": {
+            "root": "userCaches",
+            "components": [
+              "Steam",
+              "config",
+              "htmlcache",
+              "Default",
+              "Cache"
+            ]
+          },
+          "validation": {
+            "profile": "steam-web-cache"
+          },
+          "preview": {
+            "type": "inventory"
+          },
+          "cleanup": {
+            "type": "trash",
+            "unit": "whole-folder"
+          },
+          "note": "Web interface cache. Excludes games, saves and account settings.",
+          "purpose": "Stores resources used by the Steam web interface.",
+          "impact": "The interface may load more slowly while resources are fetched."
+        },
+        "steam-code": {
+          "name": "Steam • Code Cache",
+          "discovery": {
+            "root": "userCaches",
+            "components": [
+              "Steam",
+              "config",
+              "htmlcache",
+              "Default",
+              "Code Cache"
+            ]
+          },
+          "validation": {
+            "profile": "steam-code-cache"
+          },
+          "preview": {
+            "type": "inventory"
+          },
+          "cleanup": {
+            "type": "trash",
+            "unit": "whole-folder"
+          },
+          "note": "Web interface cache. Excludes games, saves and account settings.",
+          "purpose": "Stores resources used by the Steam web interface.",
+          "impact": "The interface may load more slowly while resources are fetched."
+        }
+      }
     },
     {
-      "id": "steam-code",
-      "adapter": "steam",
-      "label": "Steam • Code Cache",
-      "components": [
-        "Library",
-        "Caches",
-        "Steam",
-        "config",
-        "htmlcache",
-        "Default",
-        "Code Cache"
-      ],
-      "note": "Web interface cache. Excludes games, saves and account settings.",
-      "purpose": "Stores resources used by the Steam web interface.",
-      "impact": "The interface may load more slowly while resources are fetched."
+      "schemaVersion": 3,
+      "id": "thoroughly.air",
+      "version": "1.0.0",
+      "minimumHostVersion": "0.1.0",
+      "name": "JetBrains Air",
+      "detection": {
+        "type": "application",
+        "bundleID": "com.jetbrains.air"
+      },
+      "rules": {
+        "air-downloads": {
+          "name": "JetBrains Air downloads",
+          "discovery": {
+            "root": "userCaches",
+            "components": [
+              "JetBrains",
+              "Air",
+              "download-api",
+              "downloads"
+            ]
+          },
+          "validation": {
+            "profile": "cache"
+          },
+          "preview": {
+            "type": "inventory"
+          },
+          "cleanup": {
+            "type": "trash",
+            "unit": "whole-folder"
+          },
+          "note": "Future installs may need to download packages again.",
+          "purpose": "Stores resources downloaded by JetBrains Air.",
+          "impact": "Air may fetch these resources again."
+        },
+        "air-artifacts": {
+          "name": "JetBrains Air • downloaded_artifacts",
+          "discovery": {
+            "root": "userCaches",
+            "components": [
+              "JetBrains",
+              "Air",
+              "downloaded_artifacts"
+            ]
+          },
+          "validation": {
+            "profile": "cache"
+          },
+          "preview": {
+            "type": "inventory"
+          },
+          "cleanup": {
+            "type": "trash",
+            "unit": "whole-folder"
+          },
+          "note": "Air may download or regenerate these cached resources.",
+          "purpose": "Stores resources downloaded by JetBrains Air.",
+          "impact": "Air may fetch these resources again."
+        },
+        "air-code": {
+          "name": "JetBrains Air • downloaded-code-cache",
+          "discovery": {
+            "root": "userCaches",
+            "components": [
+              "JetBrains",
+              "Air",
+              "downloaded-code-cache"
+            ]
+          },
+          "validation": {
+            "profile": "cache"
+          },
+          "preview": {
+            "type": "inventory"
+          },
+          "cleanup": {
+            "type": "trash",
+            "unit": "whole-folder"
+          },
+          "note": "Air may download or regenerate these cached resources.",
+          "purpose": "Stores resources downloaded by JetBrains Air.",
+          "impact": "Air may fetch these resources again."
+        },
+        "air-web": {
+          "name": "JetBrains Air • cef_cache",
+          "discovery": {
+            "root": "userCaches",
+            "components": [
+              "JetBrains",
+              "Air",
+              "cef_cache"
+            ]
+          },
+          "validation": {
+            "profile": "air-web-cache"
+          },
+          "preview": {
+            "type": "inventory"
+          },
+          "cleanup": {
+            "type": "trash",
+            "unit": "whole-folder"
+          },
+          "note": "Air may download or regenerate these cached resources.",
+          "purpose": "Stores JetBrains Air web resources.",
+          "impact": "Loading may take longer while resources are rebuilt."
+        }
+      }
     },
     {
-      "id": "air-downloads",
-      "adapter": "air",
-      "label": "JetBrains Air downloads",
-      "components": [
-        "Library",
-        "Caches",
-        "JetBrains",
-        "Air",
-        "download-api",
-        "downloads"
-      ],
-      "note": "Future installs may need to download packages again.",
-      "purpose": "Stores resources downloaded by JetBrains Air.",
-      "impact": "Air may fetch these resources again."
+      "schemaVersion": 3,
+      "id": "thoroughly.codex",
+      "version": "1.0.0",
+      "minimumHostVersion": "0.1.0",
+      "name": "Codex",
+      "detection": {
+        "type": "application",
+        "bundleID": "com.openai.codex"
+      },
+      "rules": {
+        "codex-cache": {
+          "name": "Codex • Web cache",
+          "discovery": {
+            "root": "userCaches",
+            "components": [
+              "Codex",
+              "Default",
+              "Cache",
+              "Cache_Data"
+            ]
+          },
+          "validation": {
+            "profile": "chromium-simple-cache"
+          },
+          "preview": {
+            "type": "inventory"
+          },
+          "cleanup": {
+            "type": "trash",
+            "unit": "whole-folder"
+          },
+          "note": "Cached web resources. Excludes session history.",
+          "purpose": "Stores resources used by the Codex interface.",
+          "impact": "The next launch may take longer."
+        },
+        "codex-js": {
+          "name": "Codex • JavaScript",
+          "discovery": {
+            "root": "userCaches",
+            "components": [
+              "Codex",
+              "Default",
+              "Code Cache",
+              "js"
+            ]
+          },
+          "validation": {
+            "profile": "chromium-simple-cache"
+          },
+          "preview": {
+            "type": "inventory"
+          },
+          "cleanup": {
+            "type": "trash",
+            "unit": "whole-folder"
+          },
+          "note": "Cached web resources. Excludes session history.",
+          "purpose": "Stores resources used by the Codex interface.",
+          "impact": "The next launch may take longer."
+        }
+      }
     },
     {
-      "id": "air-artifacts",
-      "adapter": "air",
-      "label": "JetBrains Air • downloaded_artifacts",
-      "components": [
-        "Library",
-        "Caches",
-        "JetBrains",
-        "Air",
-        "downloaded_artifacts"
-      ],
-      "note": "Air may download or regenerate these cached resources.",
-      "purpose": "Stores resources downloaded by JetBrains Air.",
-      "impact": "Air may fetch these resources again."
+      "schemaVersion": 3,
+      "id": "thoroughly.uv",
+      "version": "1.0.0",
+      "minimumHostVersion": "0.1.0",
+      "name": "uv",
+      "detection": {
+        "type": "executable",
+        "tool": "uv"
+      },
+      "operations": {
+        "locate": {
+          "capability": "manager.resolve-directory",
+          "operationVersion": 1,
+          "arguments": [
+            "cache",
+            "dir"
+          ],
+          "inspectionOptions": [
+            "--offline",
+            "--no-config"
+          ]
+        },
+        "preview": {
+          "capability": "manager.measure-size",
+          "operationVersion": 1,
+          "arguments": [
+            "cache",
+            "size"
+          ],
+          "inspectionOptions": [
+            "--offline",
+            "--no-config",
+            "--preview-features",
+            "cache-size",
+            "--output-format",
+            "machine"
+          ]
+        },
+        "cleanup": {
+          "capability": "manager.prune",
+          "operationVersion": 1,
+          "arguments": [
+            "cache",
+            "prune"
+          ]
+        }
+      },
+      "rules": {
+        "uv-packages": {
+          "name": "uv packages",
+          "discovery": {
+            "root": "home",
+            "components": [
+              ".cache",
+              "uv"
+            ],
+            "operation": "locate"
+          },
+          "validation": {
+            "profile": "buckets",
+            "marker": "CACHEDIR.TAG",
+            "optional": [
+              ".gitignore",
+              ".lock"
+            ],
+            "directories": [
+              "archive-v0",
+              "archive-metadata-v0",
+              "builds-v0",
+              "environments-v2",
+              "files-v0",
+              "flat-index-v7",
+              "git-v2",
+              "interpreter-v6",
+              "simple-v28",
+              "sdists-v11",
+              "wheels-v8",
+              "python-v1",
+              "binaries-v0",
+              "osv-v1"
+            ]
+          },
+          "preview": {
+            "operation": "preview",
+            "type": "measurement",
+            "measures": "total-size"
+          },
+          "cleanup": {
+            "operation": "cleanup",
+            "scope": "cache",
+            "recovery": "unavailable"
+          },
+          "note": "Managed by uv. May include active tools and linked environments. Review only.",
+          "purpose": "Stores packages and potentially linked environments for uv.",
+          "impact": "Changing these files may disrupt active tools."
+        }
+      },
+      "package": {
+        "processes": [],
+        "payload": "cache",
+        "inspectionProcesses": [
+          "uv",
+          "uvx"
+        ],
+        "scopeNote": "Only this folder was measured. uv hasn’t confirmed the cache location.",
+        "confidence": "High · uv cache layout",
+        "warning": "Size covers the whole cache. There’s no prune preview. Pruning removes unused entries and centralized project environments. Symlinks to removed files will break.",
+        "disposition": "review"
+      }
     },
     {
-      "id": "air-code",
-      "adapter": "air",
-      "label": "JetBrains Air • downloaded-code-cache",
-      "components": [
-        "Library",
-        "Caches",
-        "JetBrains",
-        "Air",
-        "downloaded-code-cache"
-      ],
-      "note": "Air may download or regenerate these cached resources.",
-      "purpose": "Stores resources downloaded by JetBrains Air.",
-      "impact": "Air may fetch these resources again."
+      "schemaVersion": 3,
+      "id": "thoroughly.xcode",
+      "version": "1.0.0",
+      "minimumHostVersion": "0.1.0",
+      "name": "Xcode",
+      "detection": {
+        "type": "application",
+        "bundleID": "com.apple.dt.Xcode"
+      },
+      "rules": {
+        "xcode-sdk": {
+          "name": "Xcode • SDKExplicitPrecompiledModules",
+          "discovery": {
+            "root": "xcodeDerivedData",
+            "components": [
+              "SDKExplicitPrecompiledModules"
+            ]
+          },
+          "validation": {
+            "profile": "xcode-compiler-cache",
+            "inspectionOnly": [
+              "tombstone",
+              ".tombstone"
+            ]
+          },
+          "preview": {
+            "type": "inventory"
+          },
+          "cleanup": {
+            "type": "trash",
+            "unit": "whole-folder"
+          },
+          "note": "Shared compiler cache. Xcode rebuilds it when needed.",
+          "purpose": "Stores shared compiler data for Xcode builds.",
+          "impact": "Xcode may take longer to build while it recreates these files."
+        },
+        "xcode-module": {
+          "name": "Xcode • ModuleCache.noindex",
+          "discovery": {
+            "root": "xcodeDerivedData",
+            "components": [
+              "ModuleCache.noindex"
+            ]
+          },
+          "validation": {
+            "profile": "xcode-compiler-cache",
+            "inspectionOnly": [
+              "tombstone",
+              ".tombstone"
+            ]
+          },
+          "preview": {
+            "type": "inventory"
+          },
+          "cleanup": {
+            "type": "trash",
+            "unit": "whole-folder"
+          },
+          "note": "Shared compiler cache. Xcode rebuilds it when needed.",
+          "purpose": "Stores shared compiler data for Xcode builds.",
+          "impact": "Xcode may take longer to build while it recreates these files."
+        },
+        "xcode-stat": {
+          "name": "Xcode • SDKStatCaches.noindex",
+          "discovery": {
+            "root": "xcodeDerivedData",
+            "components": [
+              "SDKStatCaches.noindex"
+            ]
+          },
+          "validation": {
+            "profile": "xcode-compiler-cache",
+            "inspectionOnly": [
+              "tombstone",
+              ".tombstone"
+            ]
+          },
+          "preview": {
+            "type": "inventory"
+          },
+          "cleanup": {
+            "type": "trash",
+            "unit": "whole-folder"
+          },
+          "note": "Shared compiler cache. Xcode rebuilds it when needed.",
+          "purpose": "Stores shared compiler data for Xcode builds.",
+          "impact": "Xcode may take longer to build while it recreates these files."
+        }
+      }
     },
     {
-      "id": "air-web",
-      "adapter": "airWeb",
-      "label": "JetBrains Air • cef_cache",
-      "components": [
-        "Library",
-        "Caches",
-        "JetBrains",
-        "Air",
-        "cef_cache"
-      ],
-      "note": "Air may download or regenerate these cached resources.",
-      "purpose": "Stores JetBrains Air web resources.",
-      "impact": "Loading may take longer while resources are rebuilt."
+      "schemaVersion": 3,
+      "id": "thoroughly.mobilebuildmcp",
+      "version": "1.0.0",
+      "minimumHostVersion": "0.1.0",
+      "name": "MobileBuildMCP",
+      "detection": {
+        "type": "filesystem",
+        "tool": "mobilebuildmcp"
+      },
+      "rules": {
+        "mobilebuildmcp-workspaces": {
+          "name": "MobileBuildMCP",
+          "discovery": {
+            "root": "mobileBuildWorkspaces"
+          },
+          "validation": {
+            "profile": "mobilebuildmcp-workspace"
+          },
+          "preview": {
+            "type": "inventory"
+          },
+          "cleanup": {
+            "type": "none"
+          },
+          "note": "Workspace cache for review only. Project ownership is unverified.",
+          "purpose": "Stores compiler caches and indexes for MobileBuildMCP builds.",
+          "impact": "A build or test may still use these files. Thoroughly leaves them in place."
+        }
+      }
     },
     {
-      "id": "codex-cache",
-      "adapter": "codex",
-      "label": "Codex • Web cache",
-      "components": [
-        "Library",
-        "Caches",
-        "Codex",
-        "Default",
-        "Cache",
-        "Cache_Data"
-      ],
-      "note": "Cached web resources. Excludes session history.",
-      "purpose": "Stores resources used by the Codex interface.",
-      "impact": "The next launch may take longer."
+      "schemaVersion": 3,
+      "id": "thoroughly.pnpm",
+      "name": "pnpm",
+      "version": "1.0.0",
+      "minimumHostVersion": "0.1.0",
+      "detection": {
+        "type": "executable",
+        "tool": "pnpm"
+      },
+      "operations": {
+        "locate": {
+          "capability": "manager.resolve-directory",
+          "operationVersion": 1,
+          "arguments": [
+            "store",
+            "path"
+          ]
+        },
+        "cleanup": {
+          "capability": "manager.prune",
+          "operationVersion": 1,
+          "arguments": [
+            "store",
+            "prune"
+          ]
+        }
+      },
+      "package": {
+        "processes": [
+          "pnpm",
+          "node"
+        ],
+        "payload": "cache",
+        "disposition": "review",
+        "confidence": "High · Expected store layout",
+        "inspectionProcesses": [
+          "pnpm",
+          "node"
+        ],
+        "scopeNote": "Only this folder was measured. pnpm hasn’t confirmed the active store.",
+        "warning": "Pruning can remove unreferenced packages and metadata beyond this folder. Other projects may need to download packages again."
+      },
+      "rules": {
+        "pnpm-store": {
+          "name": "pnpm store",
+          "discovery": {
+            "root": "home",
+            "operation": "locate",
+            "components": [
+              "Library",
+              "pnpm",
+              "store",
+              "v10"
+            ]
+          },
+          "validation": {
+            "profile": "buckets",
+            "directories": [
+              "files",
+              "index"
+            ],
+            "objects": {
+              "files": [
+                {
+                  "shardHex": 2,
+                  "nameHex": 126
+                },
+                {
+                  "shardHex": 2,
+                  "nameHex": 126,
+                  "suffix": "-exec"
+                }
+              ],
+              "index": [
+                {
+                  "shardHex": 2,
+                  "nameHex": 62,
+                  "labelSeparator": "-",
+                  "suffix": ".json"
+                }
+              ]
+            }
+          },
+          "preview": {
+            "type": "inventory"
+          },
+          "cleanup": {
+            "operation": "cleanup",
+            "scope": "manager-maintained",
+            "recovery": "unavailable"
+          },
+          "note": "Managed by pnpm and shared across projects. For review only.",
+          "purpose": "Stores package data shared across projects.",
+          "impact": "Future installations may download packages again."
+        }
+      }
+    }
+  ],
+  "approvals": [
+    {
+      "id": "thoroughly.npm",
+      "digest": "95b9181dc41b8d7ff2d4840f759e724b805749d7c0cbe5000da526aac6ab4788"
     },
     {
-      "id": "codex-js",
-      "adapter": "codex",
-      "label": "Codex • JavaScript",
-      "components": [
-        "Library",
-        "Caches",
-        "Codex",
-        "Default",
-        "Code Cache",
-        "js"
-      ],
-      "note": "Cached web resources. Excludes session history.",
-      "purpose": "Stores resources used by the Codex interface.",
-      "impact": "The next launch may take longer."
+      "id": "thoroughly.npx",
+      "digest": "d3a0d6f48f00df8b2248ca783fb91a8dee51055d30b86c1a9ec4d329d72da032"
     },
     {
-      "id": "uv-packages",
-      "adapter": "uv",
-      "label": "uv packages",
-      "components": [
-        ".cache",
-        "uv"
-      ],
-      "note": "Managed by uv. May include active tools and linked environments. Review only.",
-      "purpose": "Stores packages and potentially linked environments for uv.",
-      "impact": "Changing these files may disrupt active tools."
+      "id": "thoroughly.homebrew",
+      "inspection": {
+        "version": "7.0.23",
+        "prefix": "/opt/homebrew",
+        "secondary": "/usr/local",
+        "additional": "Homebrew/bin/brew",
+        "files": [
+          "bin/brew",
+          "Library/Homebrew/brew.sh",
+          "Library/Homebrew/utils/os.sh",
+          "Library/Homebrew/help.sh"
+        ],
+        "pins": {
+          "all": [
+            "79963df77f37ff0abe7ff133506f0663226b82491113d8b2d5868f4b2aabdee8",
+            "77d0060ccff8f6b498907f056d69168d64623d42d4a96c88411539dd090ad1d9",
+            "e1b1788285bed030b526e27c247c9a6facd9717a0c5af83d02eadf651fac86e4",
+            "37e32689ab2aca8ae4605cbc1e0b1fa751eb6478bf89892c40e5f20c48600b99"
+          ]
+        },
+        "alias": "paired",
+        "target": "Homebrew/bin/brew",
+        "aliasPins": {},
+        "absence": [
+          "system/homebrew/brew.env",
+          "home/.homebrew/brew.env",
+          "repository/etc/homebrew/brew.env",
+          "prefix/etc/homebrew/brew.env"
+        ],
+        "environment": {
+          "HOMEBREW_NO_AUTO_UPDATE": "1",
+          "HOMEBREW_NO_ANALYTICS": "1"
+        },
+        "actions": [
+          "locate"
+        ]
+      },
+      "digest": "1831ff6129166aeb5e47c3b1e7ad50d55d5e1ab7b004af100f172db8e3aafd0a"
     },
     {
-      "id": "xcode-sdk",
-      "adapter": "xcode",
-      "label": "Xcode • SDKExplicitPrecompiledModules",
-      "components": [
-        "Library",
-        "Developer",
-        "Xcode",
-        "DerivedData",
-        "SDKExplicitPrecompiledModules"
-      ],
-      "note": "Shared compiler cache. Xcode rebuilds it when needed.",
-      "purpose": "Stores shared compiler data for Xcode builds.",
-      "impact": "Xcode may take longer to build while it recreates these files."
+      "id": "thoroughly.pip",
+      "digest": "40c7ff61f46586ea6b0cd435912d6942e9356f7de6ccafac1ba395eea2d675e9"
     },
     {
-      "id": "xcode-module",
-      "adapter": "xcode",
-      "label": "Xcode • ModuleCache.noindex",
-      "components": [
-        "Library",
-        "Developer",
-        "Xcode",
-        "DerivedData",
-        "ModuleCache.noindex"
-      ],
-      "note": "Shared compiler cache. Xcode rebuilds it when needed.",
-      "purpose": "Stores shared compiler data for Xcode builds.",
-      "impact": "Xcode may take longer to build while it recreates these files."
+      "id": "thoroughly.gradle",
+      "digest": "290ffad739fd0c31f4001f63c26f71aa77e14181e66ef40ce8d96bd77290f467"
     },
     {
-      "id": "xcode-stat",
-      "adapter": "xcode",
-      "label": "Xcode • SDKStatCaches.noindex",
-      "components": [
-        "Library",
-        "Developer",
-        "Xcode",
-        "DerivedData",
-        "SDKStatCaches.noindex"
-      ],
-      "note": "Shared compiler cache. Xcode rebuilds it when needed.",
-      "purpose": "Stores shared compiler data for Xcode builds.",
-      "impact": "Xcode may take longer to build while it recreates these files."
+      "id": "thoroughly.steam",
+      "digest": "3faf834bac6efb16966c6f622a22cf2a8bbd60fe93cddec929d647c73426da09"
+    },
+    {
+      "id": "thoroughly.air",
+      "digest": "17acb71750aa6ced0560676b1af03d738033a6e204dd1db8e0ca98baca6a8bcb"
+    },
+    {
+      "id": "thoroughly.codex",
+      "digest": "c9a53628dce5aea7cf30f26b300ca978c14eaf077122c9aed900a8020bbb60ce"
+    },
+    {
+      "id": "thoroughly.uv",
+      "inspection": {
+        "version": "0.14.0",
+        "prefix": "/opt/homebrew",
+        "secondary": "/usr/local",
+        "additional": ".local/bin/uv",
+        "files": [
+          "bin/uv"
+        ],
+        "pins": {
+          "arm64": [
+            "3442c0f9e86bdf9bbbe8f8d4cabf52162716644c322886ef75235bc216882f6a"
+          ],
+          "x86_64": [
+            "f4a05091babd76679eadf6c83b51aab487f28af7a9f8e2e54fa4cb0ba1f6b51a"
+          ]
+        },
+        "alias": "versioned",
+        "target": "Cellar/uv/0.14.0/bin/uv",
+        "aliasPins": {
+          "arm64": [
+            "d8165c77681f6a2ec20207cb40aa9caffbc6e6cb4f87b8852fb27f68ed93d9ec",
+            "4e36aa53bf5b840d47371384ad6b5e3e407ef9e96c985ed2a40efd893da8e099",
+            "523986110d99308e4c6da0f5041aa131cd80c7fbc891b2f1ccbc20688531e51f"
+          ]
+        },
+        "absence": [],
+        "environment": {
+          "UV_OFFLINE": "1"
+        },
+        "actions": [
+          "locate",
+          "preview"
+        ],
+        "measurementRoot": "UV_CACHE_DIR"
+      },
+      "digest": "1ab712616b4a333ddd44916f0d760d14390e8aa4b9c3101363d6d33f2baee69d"
+    },
+    {
+      "id": "thoroughly.xcode",
+      "digest": "6f1c5c749d4dc5f39f5d857e654bfee9e82ff118d7f7f3ef99f39e7a46b2bcf8"
+    },
+    {
+      "id": "thoroughly.mobilebuildmcp",
+      "digest": "f711e8c1f39b259139f4c3ecb5e626e4a44777bff66a50128eeb5d9a2e3e28bd"
+    },
+    {
+      "id": "thoroughly.pnpm",
+      "digest": "88432013260ced444afe607dfbaa4311671cbbdc841cd73c847c8876e319aa58"
     }
   ]
 }

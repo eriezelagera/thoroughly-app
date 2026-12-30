@@ -5,7 +5,17 @@ enum PluginValidator {
     static func decode<T: Decodable>(_ type: T.Type, bytes: Data, bundled: Bool = false) throws -> T {
         var preflight = try PluginPreflight(bytes, bundled: bundled)
         try preflight.run()
-        do { return try JSONDecoder().decode(type, from: bytes) }
+        do {
+            let result = try JSONDecoder().decode(type, from: bytes)
+            if bundled {
+                guard let document = result as? BundledPlugin.Catalog,
+                      let raw = try JSONSerialization.jsonObject(with: bytes) as? NSDictionary,
+                      let decoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(document)) as? NSDictionary,
+                      raw == decoded else { throw PluginIssue("$") }
+                try document.validateKeys()
+            }
+            return result
+        }
         catch DecodingError.keyNotFound(let key, let context) {
             throw PluginIssue((context.codingPath + [key]).map(\.stringValue).joined(separator: "."), "Required field")
         } catch { throw PluginIssue("$", "Malformed or unsupported document") }

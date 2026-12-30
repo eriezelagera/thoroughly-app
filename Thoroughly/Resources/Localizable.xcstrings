@@ -1,6 +1,391 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "App not found at the saved location. It may have moved or been uninstalled.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App not found at the saved location. It may have moved or been uninstalled."
+          }
+        }
+      }
+    },
+    "Thoroughly can’t read the linked app.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thoroughly can’t read the linked app."
+          }
+        }
+      }
+    },
+    "A different app is at the saved location.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A different app is at the saved location."
+          }
+        }
+      }
+    },
+    "Thoroughly couldn’t verify the linked app.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thoroughly couldn’t verify the linked app."
+          }
+        }
+      }
+    },
+    "macOS couldn’t find this app. It may not be installed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS couldn’t find this app. It may not be installed."
+          }
+        }
+      }
+    },
+    "Only the downloads folder was measured. Homebrew hasn’t confirmed the cache location.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the downloads folder was measured. Homebrew hasn’t confirmed the cache location."
+          }
+        }
+      }
+    },
+    "Only this folder was measured. uv hasn’t confirmed the cache location.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only this folder was measured. uv hasn’t confirmed the cache location."
+          }
+        }
+      }
+    },
+    "No use observed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No use observed"
+          }
+        }
+      }
+    },
+    "Files scanned": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files scanned"
+          }
+        }
+      }
+    },
+    "Scanned": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanned"
+          }
+        }
+      }
+    },
+    "Activity at scan time": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activity at scan time"
+          }
+        }
+      }
+    },
+    "High · Homebrew download names": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "High · Homebrew download names"
+          }
+        }
+      }
+    },
+    "High · uv cache layout": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "High · uv cache layout"
+          }
+        }
+      }
+    },
+    "Tombstone files": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tombstone files"
+          }
+        }
+      }
+    },
+    "Inspection only. A tombstone name can’t tell us whether a build still needs this file.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inspection only. A tombstone name can’t tell us whether a build still needs this file."
+          }
+        }
+      }
+    },
+    "Build workspace · Inspection only. The scan can’t verify that the run has finished.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Build workspace · Inspection only. The scan can’t verify that the run has finished."
+          }
+        }
+      }
+    },
+    "Manage with Homebrew…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage with Homebrew…"
+          }
+        }
+      }
+    },
+    "Manage with uv…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage with uv…"
+          }
+        }
+      }
+    },
+    "Manage with Homebrew": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage with Homebrew"
+          }
+        }
+      }
+    },
+    "Manage with uv": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage with uv"
+          }
+        }
+      }
+    },
+    "Copy and run this in Terminal to find your cache folder.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy and run this in Terminal to find your cache folder."
+          }
+        }
+      }
+    },
+    "Copy location command": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy location command"
+          }
+        }
+      }
+    },
+    "Enter the cache path printed by the tool. It must match this location.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the cache path printed by the tool. It must match this location."
+          }
+        }
+      }
+    },
+    "Reported cache path": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reported cache path"
+          }
+        }
+      }
+    },
+    "Preview first. Cleanup can remove old package versions, logs and downloads outside this folder. This command keeps unused dependencies.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview first. Cleanup can remove old package versions, logs and downloads outside this folder. This command keeps unused dependencies."
+          }
+        }
+      }
+    },
+    "Size covers the whole cache. There’s no prune preview. Pruning removes unused entries and centralized project environments. Symlinks to removed files will break.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Size covers the whole cache. There’s no prune preview. Pruning removes unused entries and centralized project environments. Symlinks to removed files will break."
+          }
+        }
+      }
+    },
+    "Copy preview command": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy preview command"
+          }
+        }
+      }
+    },
+    "Copy size command": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy size command"
+          }
+        }
+      }
+    },
+    "Cleanup skips Trash and Thoroughly’s exclusions. Rescan afterward.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cleanup skips Trash and Thoroughly’s exclusions. Rescan afterward."
+          }
+        }
+      }
+    },
+    "I reviewed the preview and its scope.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I reviewed the preview and its scope."
+          }
+        }
+      }
+    },
+    "I checked the environments and understand the scope.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I checked the environments and understand the scope."
+          }
+        }
+      }
+    },
+    "Copy cleanup command": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy cleanup command"
+          }
+        }
+      }
+    },
+    "Different cache location. Check your tool’s configuration before continuing.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Different cache location. Check your tool’s configuration before continuing."
+          }
+        }
+      }
+    },
+    "Command copied.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Command copied."
+          }
+        }
+      }
+    },
+    "Couldn’t copy. Reopen the result and try again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t copy. Reopen the result and try again."
+          }
+        }
+      }
+    },
     "Match confidence": {
       "extractionState": "manual",
       "localizations": {

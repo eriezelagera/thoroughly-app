@@ -32,8 +32,11 @@ public extension Entry {
     // This describes the strength of a match, never whether it is safe to move.
     enum MatchConfidence: Sendable { case unknown, limited, high }
     var matchConfidence: MatchConfidence {
-        matchesChromiumLayout ? .high : baselineConfidence
+        if matchesChromiumLayout || packageLayout != nil { return .high }
+        if rule.packageManager != nil && baselineConfidence == .high { return .limited }
+        return baselineConfidence
     }
+    var isBuildWorkspace: Bool { rule.buildRoot != nil && rule.payload == .compiler && rule.reviewOnly }
 
     // Explain retains its original evidence threshold regardless of display-only recognition.
     internal var baselineConfidence: MatchConfidence {
@@ -67,6 +70,86 @@ public struct InspectedFile: Identifiable, Sendable {
     public let url: URL
     public let bytes: Int64
     public var id: Data { Data(url.path.utf8) }
+}
+
+private extension BundledPlugin.Validation.ObjectShape {
+    func acceptsShard(_ part: Substring) -> Bool {
+        part.utf8.count == shardHex && part.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+    }
+
+    func acceptsName(_ name: Substring) -> Bool {
+        let tail = suffix ?? ""
+        guard name.utf8.count <= 255, name.allSatisfy(\.isASCII), name.hasSuffix(tail),
+              name.count >= nameHex + tail.count else { return false }
+        let hash = name.prefix(nameHex)
+        guard hash.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { return false }
+        let body = name.dropFirst(nameHex).dropLast(tail.count)
+        guard let labelSeparator else { return body.isEmpty }
+        guard body.hasPrefix(labelSeparator) else { return false }
+        let label = body.dropFirst()
+        return !label.contains("..") && label.wholeMatch(of: /[A-Za-z0-9@][A-Za-z0-9@+._-]{0,191}/) != nil
+    }
+}
+
+private extension PackageManager {
+    func matches(_ entry: Entry, children: [InspectedFile]) -> Bool {
+        guard entry.files > 0, children.count == entry.files else { return false }
+        let root = entry.id + "/"
+        func relative(_ path: String) -> Substring? {
+            guard path.utf8.starts(with: root.utf8) else { return nil }
+            // A separator and a subsequent combining mark can form one Character.
+            // Keep every byte of the next component when cutting a path.
+            return Substring(String(decoding: path.utf8.dropFirst(root.utf8.count), as: UTF8.self))
+        }
+        func components(_ name: Substring) -> [Substring] {
+            name.utf8.split(separator: 0x2f, maxSplits: 2, omittingEmptySubsequences: false)
+                .map { Substring(String(decoding: $0, as: UTF8.self)) }
+        }
+        switch layout.profile {
+        case "digest-files":
+            guard entry.subdirectories.isEmpty, let suffixes = layout.suffixes else { return false }
+            return children.allSatisfy {
+                guard let name = relative($0.url.path),
+                      name.wholeMatch(of: /[0-9a-f]{64}--[A-Za-z0-9][A-Za-z0-9._+@-]*/) != nil
+                else { return false }
+                return suffixes.contains { name.hasSuffix("." + $0) }
+            }
+        case "buckets":
+            guard let directories = layout.directories else { return false }
+            var buckets = Set<Substring>()
+            var populated = Set<Substring>()
+            for path in entry.subdirectories {
+                guard let name = relative(path) else { return false }
+                let parts = components(name)
+                guard let top = parts.first, directories.contains(where: { $0.utf8.elementsEqual(top.utf8) })
+                else { return false }
+                if parts.count == 1 { buckets.insert(top) }
+                else if additive {
+                    guard parts.count == 2,
+                          layout.objects?[String(top)]?.contains(where: { $0.acceptsShard(parts[1]) }) == true
+                    else { return false }
+                }
+            }
+            var marker = layout.marker == nil, payload = false
+            for child in children {
+                guard let name = relative(child.url.path) else { return false }
+                if layout.marker?.utf8.elementsEqual(name.utf8) == true { marker = true; continue }
+                if layout.optional?.contains(where: { $0.utf8.elementsEqual(name.utf8) }) == true { continue }
+                let parts = components(name)
+                guard parts.count >= 2, buckets.contains(where: { $0.utf8.elementsEqual(parts[0].utf8) })
+                else { return false }
+                if additive {
+                    guard parts.count == 3, layout.objects?[String(parts[0])]?.contains(where: {
+                        $0.acceptsShard(parts[1]) && $0.acceptsName(parts[2])
+                    }) == true else { return false }
+                    populated.insert(parts[0])
+                }
+                payload = true
+            }
+            return marker && payload && (!additive || populated.count == directories.count)
+        default: return false
+        }
+    }
 }
 
 /// Only the reviewed catalog supplies these hints. Match the entire captured tree,
@@ -141,7 +224,7 @@ public struct ResultExclusion: Codable, Hashable, Identifiable, Sendable {
     }
 
     // Prepare the anchored literals once per preview or projection. Only * is special.
-    private func patternMatcher() -> (String) -> Bool {
+    func patternMatcher() -> (String) -> Bool {
         let pattern = Self.folded(value)
         guard pattern.contains("*") else { return { Self.folded($0) == pattern } }
         let parts = pattern.split(separator: "*", omittingEmptySubsequences: false)
@@ -164,7 +247,8 @@ public struct ResultExclusion: Codable, Hashable, Identifiable, Sendable {
     fileprivate func matcher() -> (Entry, [InspectedFile]) -> Bool {
         switch kind {
         case .app:
-            return { row, _ in row.appName == value }
+            // MobileBuildMCP workspaces were previously grouped under Xcode.
+            return { row, _ in row.appName == value || (value == "Xcode" && row.isBuildWorkspace) }
         case .folder:
             let folder = Self.folded(value)
             return { row, _ in
@@ -259,12 +343,14 @@ public struct SelectionState: Sendable {
     public private(set) var selected = Set<String>()
     public private(set) var plan: SelectionPlan?
     private let contents: [String: [InspectedFile]]
+    let projectedExclusions: ReviewExclusions?
 
     public init(_ snapshot: ScanSnapshot, exclusions: [ResultExclusion] = []) {
         self.init(snapshot, exclusions: exclusions, policy: nil)
     }
 
     fileprivate init(_ snapshot: ScanSnapshot, exclusions: [ResultExclusion], policy: ReviewExclusions?) {
+        projectedExclusions = policy
         // ScanSnapshot assigns each physical leaf's allocation to just one row.
         foundBytes = snapshot.entries.reduce(0) { $0 + $1.bytes }
         var index = [String: [InspectedFile]]()
@@ -278,8 +364,14 @@ public struct SelectionState: Sendable {
         let matchers = exclusions.map { $0.matcher() }
         let rows = snapshot.entries.map { entry -> Entry in
             var row = entry
+            if snapshot.coverage != .complete { row.permitsGuidance = false }
             let children = index[entry.id] ?? []
             row.matchesChromiumLayout = entry.rule.chromiumLayout?.matches(entry, children: children) == true
+            row.packageLayout = entry.rule.packageManager.flatMap { $0.matches(entry, children: children) ? $0 : nil }
+            // A captured marker is not evidence of abandonment or a new cleanup unit.
+            row.tombstoneCount = entry.rule.payload == .compiler ? children.count {
+                ["tombstone", ".tombstone"].contains($0.url.lastPathComponent)
+            } : 0
             if matchers.contains(where: { $0(entry, children) }) {
                 row.isExcluded = true
                 row.block = entry.block ?? String(localized: "Excluded by you")

@@ -51,6 +51,60 @@ final class CleanupReviewUITests: FixtureTestCase {
         XCTAssertFalse(app.buttons["Review…"].isEnabled)
     }
 
+    func testManualPackageGuidesAndXcodeMarkersStayOutsideSelection() throws {
+        let app = try fixture()
+        app.launchArguments = ["--journal", UUID().uuidString, "--manager-guides"]
+        launchFixture(app)
+        app.buttons["Scan My Mac"].click()
+        for owner in ["Homebrew", "uv"] {
+            let brew = owner == "Homebrew"
+            expand(app, owner)
+            expand(app, "Cached resources", inGroup: owner)
+            let title = brew ? "Homebrew downloads" : "uv packages"
+            let name = app.staticTexts[title].firstMatch
+            XCTAssertTrue(name.waitForExistence(timeout: 3))
+            name.rightClick()
+            clickFixtureControl(app.menuItems["Get Info"], in: app)
+            XCTAssertTrue(app.staticTexts[brew ? "High · Homebrew download names" : "High · uv cache layout"].waitForExistence(timeout: 3))
+            app.buttons["Manage with " + owner + "…"].click()
+            let path = app.textFields["maintenance.path"]
+            XCTAssertTrue(path.waitForExistence(timeout: 3))
+            XCTAssertTrue(app.staticTexts[brew ? "brew --cache" : "uv cache dir"].exists)
+            path.click()
+            path.typeText("/Example")
+            XCTAssertTrue(app.staticTexts["Different cache location. Check your tool’s configuration before continuing."].exists)
+            let copy = app.buttons["Copy cleanup command"]
+            XCTAssertFalse(copy.exists)
+            path.typeText(brew ? "/Library/Caches/Homebrew" : "/.cache/uv")
+            XCTAssertTrue(copy.waitForExistence(timeout: 3))
+            XCTAssertFalse(copy.isEnabled)
+            XCTAssertTrue(app.staticTexts[brew ? "HOMEBREW_NO_AUTOREMOVE=1 brew cleanup --dry-run" : "uv cache size"].exists)
+            if !brew {
+                let warning = "Size covers the whole cache. There’s no prune preview. Pruning removes unused entries and centralized project environments. Symlinks to removed files will break."
+                let exactWarning = NSPredicate(format: "value == %@ OR label == %@", warning, warning)
+                XCTAssertTrue(app.staticTexts.matching(exactWarning).firstMatch.exists)
+            }
+            let ack = app.checkBoxes[brew ? "I reviewed the preview and its scope." : "I checked the environments and understand the scope."]
+            ack.click()
+            XCTAssertTrue(copy.isEnabled)
+            capture(app, owner + " guidance")
+            app.typeKey(.escape, modifierFlags: [])
+            XCTAssertTrue(path.waitForNonExistence(timeout: 3))
+            app.buttons["Done"].click()
+            XCTAssertTrue(app.sheets.firstMatch.waitForNonExistence(timeout: 3))
+            expand(app, "Select visible items in " + owner, inGroup: owner)
+        }
+        expand(app, "Xcode")
+        expand(app, "Compiler cache", inGroup: "Xcode")
+        clickFixtureControl(app.buttons["Details for Xcode • ModuleCache.noindex"], in: app)
+        XCTAssertTrue(app.staticTexts["Tombstone files"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["Manage with uv…"].exists)
+        XCTAssertFalse(app.buttons["Manage with Homebrew…"].exists)
+        capture(app, "Compiler markers")
+        app.buttons["Done"].click()
+        XCTAssertFalse(app.buttons["Review…"].isEnabled)
+    }
+
     func testRecognizedWebCachesStayProtectedDuringPartialScan() throws {
         let app = try fixture()
         app.launchArguments = ["--journal", UUID().uuidString, "--web-confidence"]

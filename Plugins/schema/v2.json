@@ -1,0 +1,219 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Thoroughly plugin v2",
+  "description": "One plugin document. Only the reviewed bundled profile is active. Operation names grant no authority.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "id", "version", "minimumHostVersion", "name", "detection", "rules"],
+  "properties": {
+    "schemaVersion": { "const": 2 },
+    "id": { "type": "string", "maxLength": 80, "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$(?![\\s\\S])" },
+    "version": { "$ref": "#/$defs/version" },
+    "minimumHostVersion": { "$ref": "#/$defs/version" },
+    "name": { "$ref": "#/$defs/text" },
+    "detection": { "type": "object" },
+    "operations": { "type": "object" },
+    "intelligence": {
+      "type": "object", "additionalProperties": false,
+      "required": ["promptID", "promptVersion", "signals"],
+      "properties": {
+        "promptID": { "enum": ["explain", "classify", "discover"] },
+        "promptVersion": { "const": "1.0.0" },
+        "signals": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": { "enum": ["type", "age", "size"] }
+        }
+      }
+    },
+    "rules": {
+      "type": "object", "minProperties": 1, "maxProperties": 32,
+      "propertyNames": { "pattern": "^[a-z][a-z0-9-]{0,47}$(?![\\s\\S])" },
+      "additionalProperties": { "$ref": "#/$defs/rule" }
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "id": { "const": "thoroughly.mobilebuildmcp" },
+        "detection": { "const": { "type": "filesystem", "tool": "mobilebuildmcp" } },
+        "operations": false,
+        "rules": {
+          "required": ["mobilebuildmcp-workspaces"], "maxProperties": 1,
+          "additionalProperties": {
+            "properties": {
+              "discovery": { "const": { "root": "mobileBuildWorkspaces" } },
+              "validation": { "const": { "profile": "mobilebuildmcp-workspace" } },
+              "preview": { "const": { "type": "inventory" } },
+              "cleanup": { "const": { "type": "none" } }
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "detection": {
+          "additionalProperties": false,
+          "required": ["type", "bundleID"],
+          "properties": {
+            "type": { "const": "application" },
+            "bundleID": { "type": "string", "maxLength": 255, "pattern": "^[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$(?![\\s\\S])" }
+          }
+        },
+        "operations": false,
+        "rules": { "additionalProperties": {
+          "$ref": "#/$defs/folder",
+          "properties": { "discovery": { "properties": { "root": { "enum": ["userCaches", "xcodeDerivedData"] } } } }
+        } }
+      },
+      "if": { "properties": { "detection": { "properties": { "bundleID": { "const": "com.apple.dt.Xcode" } } } } },
+      "else": {
+        "properties": {
+          "rules": { "additionalProperties": {
+            "properties": { "discovery": { "properties": { "root": { "const": "userCaches" } } } }
+          } }
+        }
+      }
+    },
+    {
+      "properties": {
+        "detection": {
+          "additionalProperties": false, "required": ["type", "tool"],
+          "properties": { "type": { "const": "filesystem" }, "tool": { "enum": ["npm", "npx", "gradle", "pip"] } }
+        },
+        "operations": false,
+        "rules": { "additionalProperties": { "$ref": "#/$defs/folder" } }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "detection": { "properties": { "tool": { "enum": ["npm", "npx"] } } },
+            "rules": { "additionalProperties": { "properties": {
+              "discovery": { "properties": { "root": { "const": "npmCache" } } }
+            } } }
+          }
+        },
+        {
+          "properties": {
+            "detection": { "properties": { "tool": { "const": "gradle" } } },
+            "rules": { "additionalProperties": { "properties": {
+              "discovery": { "properties": { "root": { "const": "gradleCaches" } } }
+            } } }
+          }
+        },
+        {
+          "properties": {
+            "detection": { "properties": { "tool": { "const": "pip" } } },
+            "rules": { "additionalProperties": { "properties": {
+              "discovery": { "properties": { "root": { "const": "userCaches" } } }
+            } } }
+          }
+        }
+      ]
+    },
+    {
+      "required": ["operations"],
+      "properties": {
+        "detection": { "const": { "type": "executable", "tool": "brew" } },
+        "operations": {
+          "const": {
+            "locate": {"capability": "homebrew.cache-location", "operationVersion": 1, "arguments": ["--cache"]},
+            "preview": {"capability": "homebrew.cleanup-preview", "operationVersion": 1, "arguments": ["cleanup", "--dry-run"], "environment": {"HOMEBREW_NO_AUTOREMOVE": "1"}},
+            "cleanup": {"capability": "homebrew.cleanup", "operationVersion": 1, "arguments": ["cleanup"], "environment": {"HOMEBREW_NO_AUTOREMOVE": "1"}}
+          }
+        },
+        "rules": {
+          "additionalProperties": {
+            "properties": {
+              "discovery": { "enum": [
+                { "operation": "locate", "append": ["downloads"] },
+                { "operation": "locate", "defaultRoot": "homebrewCache", "append": ["downloads"] }
+              ] },
+              "validation": { "const": { "profile": "homebrew-downloads" } },
+              "preview": { "const": { "operation": "preview", "type": "dry-run" } },
+              "cleanup": { "enum": [
+                { "type": "none" },
+                { "operation": "cleanup", "scope": "installation", "recovery": "unavailable" }
+              ] }
+            }
+          }
+        }
+      }
+    },
+    {
+      "required": ["operations"],
+      "properties": {
+        "detection": { "const": { "type": "executable", "tool": "uv" } },
+        "operations": {
+          "const": {
+            "locate": {"capability": "uv.cache-location", "operationVersion": 1, "arguments": ["cache", "dir"], "inspectionOptions": ["--offline", "--no-config"]},
+            "preview": {"capability": "uv.cache-size", "operationVersion": 1, "arguments": ["cache", "size"], "inspectionOptions": ["--offline", "--no-config", "--preview-features", "cache-size", "--output-format", "machine"]},
+            "cleanup": {"capability": "uv.cache-prune", "operationVersion": 1, "arguments": ["cache", "prune"]}
+          }
+        },
+        "rules": {
+          "additionalProperties": {
+            "properties": {
+              "discovery": { "enum": [
+                { "operation": "locate" }, { "operation": "locate", "defaultRoot": "uvCache" }
+              ] },
+              "validation": { "const": { "profile": "uv-cache" } },
+              "preview": { "const": { "operation": "preview", "type": "measurement", "measures": "total-size" } },
+              "cleanup": { "enum": [
+                { "type": "none" },
+                { "operation": "cleanup", "scope": "cache", "recovery": "unavailable" }
+              ] }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "version": {
+      "type": "string", "maxLength": 32,
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$(?![\\s\\S])"
+    },
+    "text": { "type": "string", "minLength": 1, "maxLength": 280, "pattern": "\\S", "not": { "pattern": "[\\x00-\\x1f\\x7f]" } },
+    "rule": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "discovery", "validation", "preview", "cleanup", "impact"],
+      "properties": {
+        "name": { "$ref": "#/$defs/text" },
+        "purpose": { "$ref": "#/$defs/text" },
+        "note": { "$ref": "#/$defs/text" },
+        "discovery": { "type": "object" },
+        "validation": { "type": "object" },
+        "preview": { "type": "object" },
+        "cleanup": { "type": "object" },
+        "impact": { "$ref": "#/$defs/text" }
+      }
+    },
+    "folder": {
+      "properties": {
+        "discovery": {
+          "additionalProperties": false,
+          "required": ["root", "components"],
+          "properties": {
+            "root": { "enum": ["userCaches", "xcodeDerivedData", "npmCache", "gradleCaches"] },
+            "components": {
+              "type": "array", "minItems": 1, "maxItems": 12,
+              "items": { "type": "string", "maxLength": 255, "pattern": "^[A-Za-z0-9_](?:[A-Za-z0-9 ._-]*[A-Za-z0-9_-])?$(?![\\s\\S])" }
+            }
+          }
+        },
+        "preview": { "const": { "type": "inventory" } },
+        "validation": { "enum": [
+          { "profile": "npm-content-addressed" }, { "profile": "cache" }, { "profile": "air-web-cache" },
+          { "profile": "steam-web-cache" }, { "profile": "steam-code-cache" },
+          { "profile": "xcode-compiler-cache", "inspectionOnly": ["tombstone", ".tombstone"] },
+          { "profile": "chromium-simple-cache" }, { "profile": "xcode-compiler-cache" },
+          { "profile": "build-marker" }, { "profile": "build-workspace" }
+        ] },
+        "cleanup": { "enum": [{ "type": "none" }, { "type": "trash", "unit": "whole-folder" }] }
+      },
+      "if": { "properties": { "validation": { "enum": [{ "profile": "build-marker" }, { "profile": "build-workspace" }] } } },
+      "then": { "properties": { "cleanup": { "const": { "type": "none" } } } }
+    }
+  }
+}

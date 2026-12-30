@@ -75,6 +75,17 @@ struct MoveJournal {
         }
     }
 
+    /// Take the same lease as Trash without creating storage or recovering a write.
+    func withInspectionLock<T>(_ body: (Store) throws -> T) throws -> T {
+        try PathSafety.withTarget(directory) { fd, chain in
+            guard let identity = chain.last, identity.mode & 0o777 == 0o700,
+                  flock(fd, LOCK_EX | LOCK_NB) == 0 else { throw Check.journal }
+            let store = Store(fd: fd, directory: directory, identity: identity, hook: beforeWrite)
+            try store.requireIdle()
+            return try body(store)
+        }
+    }
+
     func withLock<T>(_ body: (Store) throws -> T) throws -> T {
         let parent = directory.deletingLastPathComponent()
         return try PathSafety.withTarget(parent) { fd, chain in
@@ -116,6 +127,15 @@ struct MoveJournal {
         private let scratch = "receipt-v1.writing"
         private let marker = "com.prgrnnr.Thoroughly.journal"
         private let limit = 8 * 1024 * 1024
+
+        func requireIdle() throws {
+            try verify()
+            var info = stat()
+            for file in [name, scratch] {
+                guard fstatat(fd, file, &info, AT_SYMLINK_NOFOLLOW) == -1, errno == ENOENT
+                else { throw Check.journal }
+            }
+        }
 
         func verify() throws {
             try PathSafety.withTarget(directory) { _, chain in

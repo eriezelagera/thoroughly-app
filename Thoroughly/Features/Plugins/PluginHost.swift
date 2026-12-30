@@ -1,4 +1,4 @@
-#if !APP_STORE && !LEGACY_REVIEW
+#if !APP_STORE
 import AppKit
 import ThoroughlyCore
 import UniformTypeIdentifiers
@@ -9,6 +9,7 @@ import UniformTypeIdentifiers
 enum PluginHost {
     static let store = PluginStore.local
 
+    #if !LEGACY_REVIEW
     static func selectApplication() throws -> URL? {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.applicationBundle]
@@ -65,5 +66,6 @@ enum PluginHost {
             try bytes.write(to: url, options: .withoutOverwriting)
         }
     }
+    #endif
 }
 #endif

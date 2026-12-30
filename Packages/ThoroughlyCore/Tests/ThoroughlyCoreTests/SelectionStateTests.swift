@@ -10,6 +10,98 @@ private func writeCache(_ names: [String], in root: URL) throws {
     }
 }
 
+@Test(arguments: ["brew-downloads", "uv-packages"])
+func packageLayoutDoesNotGrantAuthority(_ id: String) throws {
+    try Sandbox().run { sandbox in
+        let catalog = try BuiltinCatalog.reviewed(BuiltinCatalog.resource())
+        let declaration = try #require(catalog.rules.first { $0.id == id })
+        let rule = declaration.resolve(home: sandbox.root, version: catalog.version)
+        let brew = id == "brew-downloads"
+        let prefix = String(repeating: "b", count: 64) + "--"
+        try writeCache(brew ? [prefix + "tool-1.arm64.bottle.tar.gz", prefix + "tool-1.bottle_manifest.json"]
+                       : ["CACHEDIR.TAG", ".lock", "wheels-v8/pypi/example/dist.whl", "archive-v0/key/lib"],
+                       in: rule.url)
+        func scan(_ rule: Rule) -> ScanSnapshot { .build(rules: [rule], activity: inactive) }
+        let snapshot = scan(rule)
+        let before = try #require(snapshot.entries.first)
+        var state = SelectionState(snapshot)
+        let row = try #require(state.visible.first)
+        #expect(row.matchConfidence == .high)
+        #expect(!row.selectable && row.block == before.block && state.eligibleBytes == 0)
+        state.toggle(row)
+        #expect(state.freeze() == nil)
+        #expect(InsightFacts(row, now: .now).input(for: .explain)?.canGenerateExplanation == false)
+        #expect(throws: Check.unsafe) { try Review.authorize(row, activity: inactive) }
+        let copy = Rule(rule.title, rule.category, rule.url, rule.note, rule.processes,
+                        reviewOnly: rule.reviewOnly, payload: rule.payload, explanation: rule.explanation)
+        #expect(Set([copy, rule]).count == 1)
+        #expect(SelectionState(scan(copy)).visible.first?.matchConfidence != .high)
+        let incomplete = ScanSnapshot(snapshot.request, .complete, entries: snapshot.entries,
+                                      findings: Array(snapshot.findings.dropLast()))
+        #expect(SelectionState(incomplete).visible.first?.matchConfidence != .high)
+        try writeCache(brew ? [prefix + "partial.zip.incomplete"] : ["unrelated/file"], in: rule.url)
+        let mixed = try #require(SelectionState(scan(rule)).visible.first)
+        #expect(mixed.matchConfidence != .high && !mixed.selectable)
+    }
+}
+
+@Test(arguments: ["", "-tool.zip", "--tool.zip.incomplete", "--notes.txt", "--sub/tool.zip", "--.zip"])
+func homebrewRequiresCompleteDownloadNames(_ suffix: String) throws {
+    try Sandbox().run { sandbox in
+        let catalog = try BuiltinCatalog.reviewed(BuiltinCatalog.resource())
+        let declaration = try #require(catalog.rules.first { $0.id == "brew-downloads" })
+        let rule = declaration.resolve(home: sandbox.root, version: catalog.version)
+        let hash = String(repeating: "a", count: 64)
+        try writeCache([hash + suffix], in: rule.url)
+        let state = SelectionState(.build(rules: [rule], activity: inactive))
+        let row = try #require(state.visible.first)
+        #expect(row.packageLayout == nil && row.matchConfidence != .high && !row.selectable)
+    }
+}
+
+@Test(arguments: [["CACHEDIR.TAG"], ["wheels-v8/file"], ["CACHEDIR.TAG", "wheels-v99/file"],
+                  ["CACHEDIR.TAG", "other/wheels-v8/file"], ["CACHEDIR.TAG", "wheels-v8"]])
+func uvLayoutNeedsMarkerAndKnownBucket(_ names: [String]) throws {
+    try Sandbox().run { sandbox in
+        let catalog = try BuiltinCatalog.reviewed(BuiltinCatalog.resource())
+        let declaration = try #require(catalog.rules.first { $0.id == "uv-packages" })
+        let rule = declaration.resolve(home: sandbox.root, version: catalog.version)
+        try writeCache(names, in: rule.url)
+        let state = SelectionState(.build(rules: [rule], activity: inactive))
+        let row = try #require(state.visible.first)
+        #expect(row.matchConfidence != .high && !row.selectable)
+    }
+}
+
+@Test func buildMarkersAreInspectionOnlyAndSharedTempStaysOutOfResults() throws {
+    try Sandbox().run { sandbox in
+        let work = sandbox.root.appendingPathComponent("Library/Developer/MobileBuildMCP/workspaces/Example-1")
+        let temp = sandbox.root.appendingPathComponent("Temporary")
+        try writeCache(["info.plist", "Build/sample", "Logs/run.log", "ModuleCache.noindex/.tombstone",
+                        "ModuleCache.noindex/tombstone", "ModuleCache.noindex/not-a-tombstone",
+                        "ModuleCache.noindex/run.log"], in: work)
+        try writeCache(["Example-DD/ModuleCache.noindex/tombstone", "Example-12-run/DerivedData/.tombstone"], in: temp)
+        let rules = Catalog.rules(home: sandbox.root, tmp: temp)
+        #expect(!rules.contains { $0.id.hasPrefix(temp.path) })
+        let module = try #require(rules.first { $0.id == work.path + "/ModuleCache.noindex" })
+        let request = ScanRequest(now: Date().addingTimeInterval(10 * 86400))
+        for activity in [inactive, Activity(files: [], processes: ["xcodebuild"])] {
+            var state = SelectionState(.build(rules: [module], activity: activity, request: request))
+            let row = try #require(state.visible.first)
+            #expect(row.isBuildWorkspace && row.tombstoneCount == 2)
+            #expect(row.packageLayout == nil && !row.selectable && state.children(of: row).count == 4)
+            state.query = "tombstone"
+            state.toggle(row)
+            state.selectAllVisible()
+            #expect(state.selected.isEmpty && state.freeze() == nil)
+            #expect(throws: Check.unsafe) { try Review.authorize(row, activity: activity) }
+        }
+        try writeCache(["ModuleCache.noindex/test.xcresult/data"], in: work)
+        let locked = SelectionState(.build(rules: [module], activity: inactive, request: request))
+        #expect(locked.visible.first?.selectable == false && locked.eligibleBytes == 0)
+    }
+}
+
 @Test(arguments: ["codex-cache", "codex-js", "steam-cache", "steam-code"])
 func chromiumLayoutOnlyChangesDisplay(_ id: String) throws {
     try Sandbox().run { sandbox in

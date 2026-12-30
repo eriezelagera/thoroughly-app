@@ -67,20 +67,20 @@ final class PluginManagerUITests: FixtureTestCase {
         press("Add Plugin…")
         let sheet = window.sheets.firstMatch
         XCTAssertTrue(sheet.waitForExistence(timeout: 3))
-        press("YAML")
+        clickFixtureControl(window.radioButtons["YAML"], in: app)
         let editor = sheet.textViews.firstMatch
         guard editor.waitForExistence(timeout: 3) else { return XCTFail("Blank YAML editor did not open") }
-        press("Form")
+        clickFixtureControl(window.radioButtons["Form"], in: app)
         press("Choose App…")
         XCTAssertTrue(window.staticTexts["com.paperstudio.mac"].waitForExistence(timeout: 3))
-        press("YAML")
+        clickFixtureControl(window.radioButtons["YAML"], in: app)
         XCTAssertTrue((editor.value as? String)?.contains("com.paperstudio.mac") == true)
         let header = window.staticTexts["New Plugin"]
         let top = header.frame.minY
         editor.click()
         app.typeKey("a", modifierFlags: .command)
         app.typeText("invalid")
-        press("Form")
+        clickFixtureControl(window.radioButtons["Form"], in: app)
         let error = sheet.staticTexts["plugins.error"]
         XCTAssertTrue(error.waitForExistence(timeout: 3))
         XCTAssertEqual(header.frame.minY, top, accuracy: 1)
@@ -201,8 +201,8 @@ final class PluginManagerUITests: FixtureTestCase {
         press("Add Plugin…")
         clickFixtureControl(window.links["Use Example"].firstMatch, in: app)
         press("Choose App…")
-        press("YAML")
-        press("Form")
+        clickFixtureControl(window.radioButtons["YAML"], in: app)
+        clickFixtureControl(window.radioButtons["Form"], in: app)
         let contents = try Data(contentsOf: sample)
         XCTAssertEqual(contents, Data("generated preview".utf8))
         save()
@@ -216,7 +216,14 @@ final class PluginManagerUITests: FixtureTestCase {
         app.terminate()
         openManager()
         press("Details for Paper Studio")
-        press("Edit Plugin")
+        let sheet = window.sheets.firstMatch
+        XCTAssertTrue(sheet.staticTexts["Edit Plugin"].waitForExistence(timeout: 5))
+        clickFixtureControl(sheet.radioButtons["JSON"], in: app)
+        let json = sheet.textViews.firstMatch
+        XCTAssertTrue(json.waitForExistence(timeout: 5))
+        XCTAssertTrue((json.value as? String)?.contains("com.paperstudio.mac") == true)
+        capture(window, "Personal plugin JSON")
+        clickFixtureControl(sheet.radioButtons["Form"], in: app)
         // Native grouped Form exposes the field label as a neighboring static text.
         let fields = window.textFields
         let name = fields.matching(NSPredicate(format: "value == %@", "Paper Studio")).element
@@ -233,6 +240,9 @@ final class PluginManagerUITests: FixtureTestCase {
         press("Disable Studio Copy")
         XCTAssertTrue(window.buttons["Enable Studio Copy"].waitForExistence(timeout: 6))
         press("Details for Studio Copy")
+        XCTAssertTrue(sheet.staticTexts["Edit Plugin"].waitForExistence(timeout: 5))
+        clickFixtureControl(sheet.buttons["Cancel"], in: app)
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
         press("Remove Plugin…")
         // A native confirmation can be exposed outside the window's AX subtree.
         XCTAssertTrue(window.exists)

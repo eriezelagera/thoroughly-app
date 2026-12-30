@@ -1,11 +1,20 @@
+import CatalogAnchor
 import Foundation
 
 /// Preferences can subtract these locations from review, never add a target.
-public enum ScanLocation: String, CaseIterable, Sendable {
-    case caches = "Library/Caches"
-    case developer = "Library/Developer"
-    case gradle = ".gradle"
-    case npm = ".npm"
+public struct ScanLocation: RawRepresentable, CaseIterable, Hashable, Sendable {
+    public let rawValue: String
+    private init(_ value: String) { rawValue = value }
+    public static let caches = Self("Library/Caches")
+    public static let developer = Self("Library/Developer")
+    public static var allCases: [Self] {
+        let keys = String(cString: persistedExclusionLocations()).split(separator: ",")
+        return [caches, developer] + keys.map { Self(String($0)) }
+    }
+    public init?(rawValue: String) {
+        guard let match = Self.allCases.first(where: { $0.rawValue == rawValue }) else { return nil }
+        self = match
+    }
 }
 
 public struct ScanRequest: Sendable {
@@ -17,6 +26,10 @@ public struct ScanRequest: Sendable {
     let inspection: InspectionTarget?
     let timestamp: Date
     var pluginToken: Data?
+    fileprivate(set) var inspectionID = UUID()
+    // Preserve the complete scan's conflict decision across filter projections.
+    fileprivate(set) var inspectionUnits = Set<String>()
+    fileprivate var packageActivity = [String: PackageScanEvidence.Usage]()
     let excludedLocations: Set<ScanLocation>
 
     public init(mode: Mode = .caches, dropped: URL? = nil, now: Date = Date(),
@@ -35,21 +48,73 @@ enum Coverage: Equatable, Sendable {
     case complete, partial(Set<Gap>), cancelled, failed(Gap)
 }
 
+/// Historical scan facts only. The manager has not confirmed this folder or its size.
+/// Allocation describes the scanned subtree, never a reclaimable amount.
+public struct PackageScanEvidence: Sendable {
+    public enum Usage: Sendable { case unavailable, inUse, noUseObserved }
+    public let manager: PackageManager
+    public let scannedFolder: URL
+    public let allocatedBytes: Int64
+    public let fileCount: Int
+    public let generation: UUID
+    public let scannedAt: Date
+    public let activity: Usage
+    public var isPartial: Bool { activity == .unavailable }
+    public var managerVerified: Bool { false }
+}
+
 public actor ScanCoordinator {
+    public nonisolated let inspections = PackageInspection()
     private var worker: Task<ScanSnapshot, Never>?
     private var latest = UUID()
+    private var evidenceRevision: UUID?
     public init() {}
 
+    /// Get Info reads the existing registry without creating or repairing it.
+    public func packageEvidence(for manager: PackageManager, in selection: SelectionState,
+                                exclusions: ReviewExclusions, store: PluginStore) -> PackageScanEvidence? {
+        guard !Task.isCancelled else { return nil }
+        return try? store.withInspectionPolicy { policy, recheck in
+            let result = packageEvidence(for: manager, in: selection, exclusions: exclusions, plugins: policy)
+            try recheck()
+            return result
+        }
+    }
+
+    /// Supply the current policies and projection. Discard the result when review changes.
+    public func packageEvidence(for manager: PackageManager, in selection: SelectionState,
+                                exclusions: ReviewExclusions, plugins: PluginStore.State) -> PackageScanEvidence? {
+        let snapshot = selection.snapshot
+        let request = snapshot.request
+        guard let evidenceRevision, request.inspectionID == latest,
+              snapshot.coverage == .complete || snapshot.coverage == .partial([.activity]),
+              selection.projectedExclusions == exclusions, exclusions.rules?.allSatisfy(\.valid) == true,
+              !plugins.readOnly, request.pluginToken == plugins.token,
+              let row = selection.visible.first(where: { $0.packageLayout == manager }),
+              selection.matchesUnit(row), row.isFolder, !row.isExcluded, row.inspectionTarget == nil,
+              row.pluginToken == plugins.token, let usage = request.packageActivity[row.id],
+              !Task.isCancelled, inspections.isCurrentReview(evidenceRevision) else { return nil }
+        return PackageScanEvidence(manager: manager, scannedFolder: row.rule.url, allocatedBytes: row.bytes,
+                                   fileCount: row.files, generation: request.generation,
+                                   scannedAt: request.timestamp, activity: usage)
+    }
+
     func scan(_ request: ScanRequest, operation: @escaping @Sendable (ScanRequest) async -> ScanSnapshot) async -> ScanSnapshot {
+        let revision = inspections.beginScan()
+        let mayInspect = revision != nil
+        evidenceRevision = revision
         worker?.cancel()
         let token = UUID()
         latest = token
-        let task = Task.detached(priority: .userInitiated) { await operation(request) }
+        var invocation = request
+        invocation.inspectionID = token
+        let task = Task.detached(priority: .userInitiated) { [invocation] in await operation(invocation) }
         worker = task
         let result = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
         guard latest == token, !Task.isCancelled, !task.isCancelled,
               request.generation == result.request.generation else { return ScanSnapshot(request, .cancelled) }
         worker = nil
+        if mayInspect, result.canSelectAll, result.request.inspectionID == token { inspections.accept(token) }
         return result
     }
 }
@@ -86,8 +151,13 @@ public struct ScanSnapshot: Sendable {
 
     static func build(rules: [Rule], activity: Activity?, discovery: Discovery = Discovery(),
                       constraints: [Rule] = [], request: ScanRequest = ScanRequest(),
-                      home: URL = FileManager.default.homeDirectoryForCurrentUser) -> Self {
+                      home: URL = FileManager.default.homeDirectoryForCurrentUser,
+                      packageRules: [Rule] = []) -> Self {
         var rows = [Entry]()
+        var reviewedRequest = request
+        reviewedRequest.inspectionUnits.removeAll()
+        reviewedRequest.packageActivity.removeAll()
+        var incompleteInventory = false
         var index = [Leaf.ID: Int]()
         var facts = [Finding]()
         var seen = Set<String>()
@@ -133,6 +203,7 @@ public struct ScanSnapshot: Sendable {
                                                       conflict: conflict)
                 var unavailable = Entry(rule: rule, bytes: 0, files: 0, modified: nil,
                                         block: reason.reason, fingerprint: Data(), chain: [])
+                unavailable.pluginToken = request.pluginToken
                 unavailable.accessState = AccessDecision.reasons(protected: conflict || gap == .unsafe,
                     active: activity?.reason(rule) != nil, denied: gap == .denied).first
                 rows.append(unavailable)
@@ -143,6 +214,8 @@ public struct ScanSnapshot: Sendable {
             // A readable parent can still contain an incompletely resolved location.
             // Keep the row and every captured leaf locked without inventing a policy conflict.
             let incomplete = !conflict && !boundaries.permits(rule)
+            // An existing activity gap can mask the fallback inventory gap below.
+            if incomplete { incompleteInventory = true }
             if incomplete && discovery.gaps.isEmpty { discovery.record(.inventory) }
             do {
                 var leaves = [Leaf]()
@@ -170,6 +243,22 @@ public struct ScanSnapshot: Sendable {
                 unit.accessState = row.accessState
                 unit.subdirectories = row.subdirectories
                 unit.pluginToken = request.pluginToken
+                if rule.packageManager != nil, !conflict, !incomplete,
+                   let activity, activity.reason(rule) == nil {
+                    reviewedRequest.inspectionUnits.insert(rule.id)
+                }
+                if let manager = rule.packageManager, !conflict, !incomplete,
+                   row.files == leaves.count, bytes == row.bytes, bytes >= 0,
+                   packageRules.contains(where: {
+                       $0.packageManager == manager && $0 == rule && $0.id.utf8.elementsEqual(rule.id.utf8)
+                   }) {
+                    reviewedRequest.packageActivity[rule.id] = activity.map {
+                        let running = !$0.processes.isDisjoint(with: manager.additionalProcesses)
+                        return running || $0.reason(rule) != nil ? .inUse : .noUseObserved
+                    } ?? .unavailable
+                    unit.guidanceExclusions = request.excludedLocations
+                    unit.permitsGuidance = !row.unsafeForGuidance && reviewedRequest.packageActivity[rule.id] == .noUseObserved
+                }
                 rows.append(unit)
             } catch {
                 let gap = error as? Gap ?? .unsafe
@@ -179,6 +268,7 @@ public struct ScanSnapshot: Sendable {
                                                       conflict: conflict, incomplete: incomplete)
                 var unavailable = Entry(rule: rule, bytes: 0, files: 0, modified: nil,
                                         block: status.reason, fingerprint: Data(), chain: [])
+                unavailable.pluginToken = request.pluginToken
                 unavailable.accessState = AccessDecision.reasons(protected: conflict || gap == .unsafe,
                     active: activity?.reason(rule) != nil, denied: gap == .denied).first
                 if unavailable.accessState == .needed, !incomplete, !rule.reviewOnly, activity != nil,
@@ -195,7 +285,12 @@ public struct ScanSnapshot: Sendable {
         }
         if Task.isCancelled { return Self(request, .cancelled) }
         let gaps = discovery.gaps
-        return Self(request, gaps.isEmpty ? .complete : .partial(gaps),
+        if incompleteInventory { reviewedRequest.packageActivity.removeAll() }
+        // Later discovery failures invalidate guidance even for earlier, complete rows.
+        if incompleteInventory || !gaps.isEmpty {
+            for index in rows.indices { rows[index].permitsGuidance = false }
+        }
+        return Self(reviewedRequest, gaps.isEmpty ? .complete : .partial(gaps),
                     entries: rows.sorted { $0.bytes > $1.bytes }, findings: facts)
     }
 }

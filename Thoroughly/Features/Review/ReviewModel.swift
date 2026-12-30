@@ -173,6 +173,20 @@ final class ReviewModel {
         return exclusionsAreCurrent()
     }
 
+    /// A retired result cannot supply even a manual clipboard action.
+    func acceptsManualGuide(_ entry: Entry, scan: UUID) -> Bool {
+        guard preferences?.synchronize() != false, !policy.needsRepair else { return false }
+        revalidateAccess()
+        guard mayChoose, !reviewing, plan == nil, let manager = entry.rule.packageManager,
+              details?.id.utf8.elementsEqual(entry.id.utf8) == true,
+              let selection, selection.snapshot.request.generation == scan,
+              manager.supportsGuidance(for: entry),
+              selection.visible.contains(where: {
+                  !$0.isExcluded && manager.supportsGuidance(for: $0) && $0.rule.packageManager == manager && $0.id.utf8.elementsEqual(entry.id.utf8)
+              }) else { return false }
+        return exclusionsAreCurrent()
+    }
+
     private func exclusionsAreCurrent() -> Bool {
         guard let preferences else { return true }
         let latest = ReviewExclusions(preferences)
@@ -208,9 +222,28 @@ final class ReviewModel {
     private let recovery = ReceiptSession()
     var receipt: Receipt? { recovery.record }
     private(set) var journalError: String?
-    private(set) var selection: SelectionState?
+    private(set) var selection: SelectionState? {
+        didSet { if details != nil { inspectorRevision = UUID() } }
+    }
     private(set) var pluginGeneration = UUID()
-    var details: Entry?
+    private(set) var inspectorRevision = UUID()
+    var details: Entry? { didSet { inspectorRevision = UUID() } }
+
+    #if !LEGACY_REVIEW
+    /// A sheet can close and reopen for the same row without another scan.
+    func packageEvidence(for entry: Entry, revision: UUID) async -> PackageScanEvidence? {
+        func current() -> Bool {
+            !Task.isCancelled && inspectorRevision == revision && mayChoose && !reviewing && plan == nil &&
+            details?.id.utf8.elementsEqual(entry.id.utf8) == true && exclusionsAreCurrent()
+        }
+        guard current(), let selection, let manager = entry.packageLayout, !entry.isExcluded,
+              let facts = await coordinator.packageEvidence(for: manager, in: selection,
+                                                             exclusions: policy, store: PluginHost.store),
+              current(), generation == facts.generation,
+              facts.scannedFolder.path.utf8.elementsEqual(entry.id.utf8) else { return nil }
+        return facts
+    }
+    #endif
     var reviewing = false
     var showingReceipt = false
     var notice: String?

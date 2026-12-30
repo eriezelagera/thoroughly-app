@@ -11,9 +11,21 @@ public struct Entry: Identifiable, Sendable {
     public internal(set) var isExcluded = false
     /// Display evidence from this projection only. Never used for authorization or Explain.
     public internal(set) var matchesChromiumLayout = false
+    public internal(set) var packageLayout: PackageManager?
+    public internal(set) var tombstoneCount = 0
     var subdirectories = [String]()
     public internal(set) var accessState: AccessDecision? = nil
     public internal(set) var inspectionTarget: InspectionTarget? = nil
+    static let guidanceWatchLimit = 8_192
+    // Reserve descriptors for conflict boundaries, the open directory chain
+    // and other app work. The worker also checks actual capacity at commit.
+    public var exceedsGuidanceLimit: Bool {
+        let available = min(Self.guidanceWatchLimit - 1_024, max(0, sysconf(_SC_OPEN_MAX) - 128))
+        return files + subdirectories.count + 1 > available
+    }
+    var permitsGuidance = false
+    var guidanceExclusions = Set<ScanLocation>()
+    var unsafeForGuidance = false
     var pluginToken: Data?
     // Set only for eligible rows after the full snapshot passes exclusion projection.
     var admittedBy: ReviewExclusions?
@@ -93,7 +105,7 @@ public enum Review {
         if Task.isCancelled { return ScanSnapshot(request, .cancelled) }
         if discovery.gaps.contains(.catalog) { return ScanSnapshot(request, .failed(.catalog)) }
         return ScanSnapshot.build(rules: set.visible, activity: activity(), discovery: discovery,
-                                  constraints: set.constraints, request: request)
+                                  constraints: set.constraints, request: request, packageRules: set.packageRules)
     }
 
     /// Apply the same inventory and protected-data policy at scan and at dispatch.
@@ -127,6 +139,7 @@ public enum Review {
         var entry = Entry(rule: rule, bytes: tree.bytes, files: tree.files, modified: newest,
                           block: status.reason, fingerprint: tree.fingerprint, chain: tree.chain)
         entry.subdirectories = tree.subdirectories
+        entry.unsafeForGuidance = tree.unsafeForGuidance
         entry.accessState = AccessDecision.reasons(protected: tree.restricted || conflict,
                                                    active: activity?.reason(rule) != nil,
                                                    denied: denied).first

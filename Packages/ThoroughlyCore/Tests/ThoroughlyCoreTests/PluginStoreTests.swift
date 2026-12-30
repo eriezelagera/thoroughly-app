@@ -4,11 +4,127 @@ import Testing
 @testable import ThoroughlyCore
 
 struct PluginStoreTests {
+    @Test func configurationAndClonesUseOnlyReviewedData() async throws {
+        try await fixture { _, store in
+            let state = await store.load()
+            let data = try #require(BuiltinCatalog.resource())
+            let catalog = try JSONDecoder().decode(BundledPlugin.Catalog.self, from: data)
+            for item in state.items {
+                let owner = try #require(catalog.plugins.first { $0.rules[item.id] != nil })
+                let json = try item.configurationJSON()
+                let actual = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? NSDictionary
+                let expected = try JSONSerialization.jsonObject(with: JSONEncoder().encode(owner)) as? NSDictionary
+                #expect(actual == expected)
+                let clone = try item.personalDraft(in: state)
+                #expect(clone.id.hasPrefix("personal.") && clone.id != item.id && clone.version == "1.0.0")
+                #expect(clone.application.bundleID == (owner.detection["bundleID"] ?? ""))
+                #expect(clone.mode == .standard && clone.intelligence == nil)
+                #expect(Set(clone.rules.map(\.id)) == Set(owner.rules.keys))
+                #expect(clone.rules.allSatisfy { $0.root == "userCaches" && $0.components.isEmpty && $0.extensions.isEmpty })
+                #expect(throws: (any Error).self) { try clone.json() }
+            }
+            let stale = try #require(state.items.first)
+            var edited = stale
+            edited.enabled.toggle()
+            #expect(throws: (any Error).self) { try edited.personalDraft(in: state) }
+            #expect(await store.load() == state)
+        }
+    }
+
+    @Test func personalCloneStripsIntelligenceAndNeverReplacesSource() throws {
+        let base = PluginDocument.draft(example: true)
+        let doc = PluginDocument(schemaVersion: 1, id: base.id, version: "3.1.0", name: base.name,
+            minimumOS: "14.0", maximumOS: nil, mode: .hybrid, application: base.application, rules: base.rules,
+            intelligence: .init(task: "classify", instructionID: "classify-v1", signals: ["age"], guidance: nil))
+        let bytes = try doc.json()
+        let revision = PluginStore.Revision(bytes, app: URL(fileURLWithPath: "/Applications/Example.app"))
+        let item = PluginStore.Item(source: .personal, id: doc.id, enabled: false, active: revision)
+        let state = PluginStore.State(items: [item], readOnly: false, token: Data([1]))
+        let json = try item.configurationJSON()
+        #expect(try PluginDocument.importing(Data(json.utf8)) == doc)
+        let clone = try item.personalDraft(in: state)
+        #expect(clone.id != doc.id && clone.version == "1.0.0" && clone.minimumOS == doc.minimumOS)
+        #expect(clone.rules == doc.rules && clone.application == doc.application)
+        #expect(clone.mode == .standard && clone.intelligence == nil)
+        #expect(try PluginDocument.importing(clone.json()) == clone)
+        #expect(item.active?.bytes == bytes)
+    }
+
     private func fixture(_ operation: (URL, PluginStore) async throws -> Void) async throws {
         let root = Sandbox().root
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         try await operation(root, PluginStore(home: root))
+    }
+
+    @Test func v1RegistryKeepsDisabledRulesAndBackupAcrossCatalogMigration() async throws {
+        try await fixture { root, store in
+            _ = await store.load()
+            let registry = store.directory.appendingPathComponent("registry")
+            let previous = store.directory.appendingPathComponent("previous")
+            let legacy = "b2dcdedccc52170763d1797e51e36c822f8f11e88041e89bbd3a645a4eb03ed2"
+            let ids = ["npm-packages", "npx-tools", "brew-downloads", "pip-downloads", "gradle-jars",
+                       "steam-cache", "steam-code", "air-downloads", "air-artifacts", "air-code", "air-web",
+                       "codex-cache", "codex-js", "uv-packages", "xcode-sdk", "xcode-module", "xcode-stat"]
+            func v1(disabled: String?) throws -> Data {
+                let items: [[String: Any]] = ids.map { ["id": $0, "source": "builtin", "enabled": $0 != disabled] }
+                let body = try JSONSerialization.data(withJSONObject: [
+                    "catalog": legacy, "format": 1, "generation": UUID().uuidString, "items": items
+                ], options: .sortedKeys)
+                return Data(SHA256.hash(data: body)) + body
+            }
+            let data = try v1(disabled: "steam-cache")
+            let backup = try v1(disabled: nil)
+            for (url, bytes) in [(registry, data), (previous, backup)] {
+                try bytes.write(to: url, options: .withoutOverwriting)
+                try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+            }
+            let reopened = PluginStore(home: root)
+            let disabled = await reopened.load()
+            let newIDs = try Set(BuiltinCatalog.reviewed(BuiltinCatalog.resource()).rules.filter(\.additive).map(\.id))
+            try #require(!disabled.readOnly && disabled.items.filter { !newIDs.contains($0.id) }.map(\.id) == ids + [BuiltinCatalog.workspaceID])
+            #expect(disabled.items.filter { !$0.enabled && !newIDs.contains($0.id) }.map(\.id) == ["steam-cache"])
+            #expect(try Data(contentsOf: registry) == data)
+            #expect(try Data(contentsOf: previous) == backup)
+            let next = try await reopened.setEnabled(false, id: "npm-packages", in: disabled)
+            #expect(next.items.filter { !$0.enabled && !newIDs.contains($0.id) }.map(\.id) == ["npm-packages", "steam-cache"])
+            #expect(try Data(contentsOf: previous) == data)
+            let saved = try Data(contentsOf: registry)
+            let envelope = try #require(JSONSerialization.jsonObject(with: saved.dropFirst(32)) as? [String: Any])
+            #expect(envelope["catalog"] as? String == legacy)
+        }
+    }
+
+    @Test func mobileWorkspaceSwitchPreservesFullRegistryAndRecovery() async throws {
+        try await fixture { root, store in
+            let initial = await store.load()
+            let registry = store.directory.appendingPathComponent("registry")
+            let previous = store.directory.appendingPathComponent("previous")
+            // Fill all persisted slots without a series of writes to the registry.
+            let full = try await store.change(initial) { items in
+                for number in 0..<47 {
+                    let id = "personal.paper\(number)"
+                    let data = try paper([("personal.paperstudio", id)])
+                    let revision = PluginStore.Revision(data, app: root.appendingPathComponent("Paper.app"))
+                    items.append(.init(source: .personal, id: id, enabled: false, active: revision))
+                }
+            }
+            let bytes = try Data(contentsOf: registry)
+            let legacy = try #require(JSONSerialization.jsonObject(with: bytes.dropFirst(32)) as? [String: Any])
+            #expect((legacy["items"] as? [Any])?.count == 64)
+            #expect(legacy["workspaceDisabled"] == nil)
+            #expect(await PluginStore(home: root).load() == full)
+            #expect(try Data(contentsOf: registry) == bytes)
+            let off = try await store.setEnabled(false, id: BuiltinCatalog.workspaceID, in: full)
+            #expect(try Data(contentsOf: previous) == bytes)
+            let second = try await store.setEnabled(false, id: "steam-cache", in: off)
+            #expect(await PluginStore(home: root).load() == second)
+            #expect(second.items.first { $0.id == BuiltinCatalog.workspaceID }?.enabled == false)
+            #expect(second.items.filter { $0.source == .personal }.count == 47)
+            try Data("corrupt".utf8).write(to: registry)
+            let recovered = await PluginStore(home: root).load()
+            #expect(recovered.readOnly && recovered.items == off.items)
+        }
     }
 
     @Test func relaunchConflictAndDisabledUpdate() async throws {

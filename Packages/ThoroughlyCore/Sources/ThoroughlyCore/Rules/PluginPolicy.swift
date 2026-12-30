@@ -128,10 +128,16 @@ extension PluginStore.State {
         guard !readOnly else { throw Check.changed }
         let catalog = try BuiltinCatalog.reviewed(BuiltinCatalog.resource())
         let disabled = Set(items.filter { !$0.enabled && $0.source == .builtin }.map(\.id))
-        let hidden = catalog.rules.filter { disabled.contains($0.id) }
+        var hidden = catalog.rules.filter { disabled.contains($0.id) }
             .map { $0.resolve(home: home, version: catalog.version) }
-        var visible = base.visible.filter { rule in !hidden.contains(where: { $0.id == rule.id }) }
-        let native = base.constraints + hidden
+        if disabled.contains(catalog.workspace.id) {
+            hidden += base.visible.filter { $0.buildRoot != nil && $0.category == "MobileBuildMCP" }
+        }
+        let hiddenPaths = Set(hidden.map(\.id))
+        var visible = base.visible.filter { !hiddenPaths.contains($0.id) }
+        let native = (base.constraints + hidden).map { rule in
+            hiddenPaths.contains(rule.id) ? rule.disabledBoundary() : rule
+        }
         let vetoes = try vetoes(home: home)
         if !dispatch, request.mode != .leftovers {
             for item in items where item.enabled {
@@ -158,12 +164,73 @@ extension PluginStore.State {
                 }
             }
         }
-        return RuleResolver(visible: visible, constraints: native + vetoes)
+        var result = RuleResolver(visible: visible, constraints: native + vetoes)
+        if !dispatch, request.pluginToken == token, request.mode != .leftovers,
+           request.inspection == nil, request.dropped == nil {
+            result.packageRules = catalog.rules.compactMap { declaration in
+                guard declaration.manager != nil,
+                      items.contains(where: { $0.id == declaration.id && $0.source == .builtin && $0.enabled })
+                else { return nil }
+                return declaration.resolve(home: home, version: catalog.version)
+            }
+        }
+        return result
     }
 }
 
 public extension PluginStore.Item {
     fileprivate var category: String { source == .community ? "Community" : "Personal" }
+
+    /// The registry indexes bundled rules individually. Show the entire verified owner document.
+    private func owner() throws -> BundledPlugin {
+        guard source == .builtin, active == nil, let bytes = BuiltinCatalog.resource() else { throw Check.changed }
+        _ = try BuiltinCatalog.reviewed(bytes)
+        let bundle = try JSONDecoder().decode(BundledPlugin.Catalog.self, from: bytes)
+        guard let plugin = bundle.plugins.first(where: { $0.rules[id] != nil }) else { throw Check.changed }
+        return plugin
+    }
+
+    func configurationJSON() throws -> String {
+        let bytes: Data
+        if source == .builtin {
+            bytes = try JSONEncoder().encode(owner())
+        } else {
+            guard let active else { throw Check.changed }
+            _ = try active.validate(id: id)
+            bytes = active.bytes
+        }
+        let object = try JSONSerialization.jsonObject(with: bytes)
+        let pretty = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        return String(decoding: pretty, as: UTF8.self)
+    }
+
+    /// A clone starts as an untested personal scan. Native locations, operations and AI stay behind.
+    func personalDraft(in state: PluginStore.State) throws -> PluginDocument {
+        guard !state.readOnly, state.items.contains(self), !state.revoked(id) else { throw Check.changed }
+        let fresh = PluginDocument.draft()
+        if source == .builtin {
+            let plugin = try owner()
+            var draft = fresh
+            draft.name = plugin.name + " Copy"
+            draft.application.bundleID = plugin.detection["bundleID"] ?? ""
+            draft.rules = plugin.rules.sorted { $0.key < $1.key }.map { key, rule in
+                var pattern = PluginDocument.Pattern.blank()
+                pattern.id = key
+                pattern.label = (try? PluginValidator.prose(rule.name, field: "label")) == nil
+                    ? key.replacingOccurrences(of: "-", with: " ") : rule.name
+                pattern.purpose = rule.purpose
+                pattern.impact = rule.impact
+                return pattern
+            }
+            return draft
+        }
+        guard let active else { throw Check.changed }
+        let document = try active.validate(id: id).document
+        return PluginDocument(schemaVersion: 1, id: fresh.id, version: fresh.version,
+                              name: String(document.name.prefix(275)).trimmingCharacters(in: .whitespaces) + " Copy",
+                              minimumOS: document.minimumOS, maximumOS: document.maximumOS,
+                              mode: .standard, application: document.application, rules: document.rules, intelligence: nil)
+    }
 
     var contribution: Contribution? {
         guard source == .community, let active else { return nil }
@@ -194,10 +261,9 @@ public extension PluginStore.Item {
                            iconHint: AppIconHint(bundleID: doc.application.bundleID, installation: active.app))
         }
         guard source == .builtin, let catalog = Self.labels,
-              let rule = catalog.rules.first(where: { $0.id == id }) else { return nil }
+              let rule = (catalog.rules + [catalog.workspace]).first(where: { $0.id == id }) else { return nil }
         return Details(title: rule.label, version: catalog.version,
-                       rules: [rule.resolve(home: URL(filePath: "/", directoryHint: .isDirectory),
-                                            version: catalog.version).explanation],
+                       rules: [rule.explanation(version: catalog.version)],
                        iconHint: rule.adapter.iconBundleID.map { AppIconHint(bundleID: $0, installation: nil) })
     }
 }

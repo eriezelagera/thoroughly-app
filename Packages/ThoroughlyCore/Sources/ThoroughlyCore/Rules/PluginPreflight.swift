@@ -1,7 +1,7 @@
 import Foundation
 
 /// JSONDecoder coalesces duplicate keys and ignores unknown ones. Walk just the
-/// bounded v1 syntax first, decoding escaped keys before testing their identity.
+/// bounded v1 import or v3 bundle syntax first, decoding keys before testing identity.
 /// Only strings, unsigned integers, arrays and objects occur in either profile.
 struct PluginPreflight {
     private let bytes: [UInt8]
@@ -15,9 +15,13 @@ struct PluginPreflight {
     }
 
     mutating func run() throws {
-        try object("$", fields: bundled ? ["schemaVersion", "version", "rules"] :
-            ["schemaVersion", "id", "version", "name", "mode", "minimumOS", "maximumOS",
-             "application", "rules", "intelligence"])
+        if bundled {
+            try value(0)
+        } else {
+            try object("$", fields:
+                ["schemaVersion", "id", "version", "name", "mode", "minimumOS", "maximumOS",
+                 "application", "rules", "intelligence"])
+        }
         space()
         guard i == bytes.count else { throw PluginIssue("$", "Trailing content") }
     }
@@ -47,6 +51,38 @@ struct PluginPreflight {
             }
         }
         throw PluginIssue(field, "Unterminated string")
+    }
+
+    // Walk dynamic keys without interpreting them as field names. Codable round-trip
+    // below checks the type-specific keys. Numbers must be literal unsigned integers.
+    private mutating func value(_ depth: Int) throws {
+        guard depth <= 12 else { throw PluginIssue("$") }
+        if take(123) {
+            if take(125) { return }
+            var keys = Set<String>()
+            repeat {
+                let key = try string("$")
+                guard key.utf8.count <= 100, keys.insert(key).inserted, keys.count <= 64, take(58)
+                else { throw PluginIssue("$") }
+                try value(depth + 1)
+            } while take(44)
+            guard take(125) else { throw PluginIssue("$") }
+        } else if take(91) {
+            if take(93) { return }
+            var count = 0
+            repeat {
+                count += 1
+                guard count <= 64 else { throw PluginIssue("$") }
+                try value(depth + 1)
+            } while take(44)
+            guard take(93) else { throw PluginIssue("$") }
+        } else if i < bytes.count, bytes[i] == 34 {
+            guard try string("$").utf8.count <= 1120 else { throw PluginIssue("$") }
+        } else {
+            let start = i
+            while i < bytes.count, (48...57).contains(bytes[i]) { i += 1 }
+            guard (1...9).contains(i - start), i - start == 1 || bytes[start] != 48 else { throw PluginIssue("$") }
+        }
     }
 
     private mutating func object(_ path: String, fields: Set<String>) throws {
@@ -87,9 +123,8 @@ struct PluginPreflight {
             guard count < limit else { throw PluginIssue(path, "Too many entries") }
             let item = "\(path)[\(count)]"
             if key == "rules" {
-                try object(item, fields: bundled ?
-                    ["id", "label", "purpose", "impact", "components", "adapter", "note"] :
-                    ["id", "label", "purpose", "impact", "root", "components", "extensions", "minimumAgeDays"])
+                try object(item, fields: ["id", "label", "purpose", "impact", "root", "components",
+                                          "extensions", "minimumAgeDays"])
             } else {
                 _ = try string(item)
             }

@@ -5,6 +5,8 @@ import Foundation
 struct RuleResolver {
     let visible: [Rule]
     let constraints: [Rule]
+    // Display provenance only, supplied by the pinned built-in policy.
+    var packageRules: [Rule] = []
 
     static func resolve(mode: ScanRequest.Mode, discovery: Discovery,
                         home: URL = FileManager.default.homeDirectoryForCurrentUser,

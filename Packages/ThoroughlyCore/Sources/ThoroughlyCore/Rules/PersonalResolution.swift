@@ -1,6 +1,38 @@
 import Darwin
 import Foundation
 
+public extension PluginStore {
+    /// Presentation only. The scanner still verifies the confirmed installation independently.
+    enum ApplicationIssue: Sendable { case missing, denied, changed, unverified }
+
+    func applicationIssues(in state: State) -> [String: ApplicationIssue] {
+        var issues = [String: ApplicationIssue]()
+        for item in state.items where item.source != .builtin {
+            if Task.isCancelled { break }
+            issues[item.id] = item.applicationIssue
+        }
+        return issues
+    }
+}
+
+extension PluginStore.Item {
+    var applicationIssue: PluginStore.ApplicationIssue? {
+        guard let active, let revision = try? active.validate(id: id) else { return .unverified }
+        // A missing Info.plist is not evidence that the app itself is gone.
+        let fd = open(active.app.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW_ANY | O_NONBLOCK)
+        guard fd >= 0 else {
+            if errno == ENOENT { return .missing }
+            return Gap.current == .denied ? .denied : .unverified
+        }
+        defer { close(fd) }
+        do {
+            let app = try RuleResolver.Installation(active.app)
+            return app.bundleID == revision.document.application.bundleID ? nil : .changed
+        } catch Gap.denied { return .denied }
+        catch { return .unverified }
+    }
+}
+
 extension stat {
     // Copies can preserve both creation and modification dates. A recent inode change vetoes a match.
     var pluginCreatedOrChanged: Date? {

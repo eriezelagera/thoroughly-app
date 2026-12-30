@@ -228,7 +228,7 @@ struct Sandbox {
 }
 
 @Test func activityRejectsIncompleteCoverage() throws {
-    let valid = "p12\0\nf3\0n/fixture/owner/blob\0\n"
+    let valid = "p12\0\nf3\0tREG\0n/fixture/owner/blob\0\n"
     let commands = "/opt/tools/swift-frontend\n"
     let snapshot = try Activity.parse(handles: valid, commands: commands)
     #expect(snapshot.processes.contains("swift-frontend"))
@@ -239,17 +239,63 @@ struct Sandbox {
     #expect(throws: Check.self) { try Activity.parse(handles: valid, commands: "") }
 }
 
+@Test func activityDecodesOpenPathsExactlyOnce() throws {
+    let root = URL(fileURLWithPath: "/fixture/Café")
+    let rule = Rule("Example", "Fixtures", root, "Generated", ["owner"])
+    let handles = "p12\0\nfcwd\0tDIR\0n/fixture/unrelated\0\nf3\0tNPOLICY\0n\0\np13\0\nftxt\0tREG\0n" +
+        #"/System/Volumes/Data/FIXTURE/Cafe\xcc\x81/\xf0\x9f\x94\xa5\\xc3\\xa9"# + "\0\n"
+    let snapshot = try Activity.parse(handles: handles, commands: "/bin/another\n")
+    #expect(snapshot.files == ["/fixture/unrelated", #"/System/Volumes/Data/FIXTURE/Café/🔥\xc3\xa9"#])
+    #expect(snapshot.reason(rule) == .open)
+    let combining = "p12\0\nf3\0tREG\0n/fixture/Caf\\xc3\\xa9/\\xcc\\x81file\0\n"
+    #expect(try Activity.parse(handles: combining, commands: "/bin/another\n").reason(rule) == .open)
+    let sibling = "p12\0\nf3\0tREG\0n/fixture/Caf\\xc3\\xa9s\0\n"
+    #expect(try Activity.parse(handles: sibling, commands: "/bin/owner\n").reason(rule) == .running)
+    #expect(try Activity.parse(handles: sibling, commands: "/bin/another\n").reason(rule) == nil)
+}
+
+@Test func activityRequiresTypedDescriptors() throws {
+    let valid = "p12\0\nfcwd\0tDIR\0n/fixture\0\n"
+    let nonFiles = "ffp.\0tPIPE\0n->pipe\0\nffp.\0tPSXSHM\0nshared\0\nf8\0tNEXUS\0n\0\n"
+    let socket = "ffp.\0tunix\0n/fixture/socket\0\n"
+    let activity = try Activity.parse(handles: valid + nonFiles + socket, commands: "idle\n")
+    #expect(activity.files == ["/fixture", "/fixture/socket"])
+    for incomplete in ["f3\0n(revoked)\0\n", "f3\0nno more information\0\n", "f3\0n/file\0\n",
+                       "f3\0tREG\0nno more information (EPERM)\0\n", "f3\0tREG\0n\0\n",
+                       "f3\0tDIR\0nrelative\0\n", "ffp.\0tREG\0n\0\n", "fcwd\0tPIPE\0n\0\n",
+                       "f3\0tunknown\0n/file\0\n", "p13\0\n" + nonFiles] {
+        #expect(throws: Check.self) { try Activity.parse(handles: valid + incomplete, commands: "idle\n") }
+    }
+}
+
+@Test func activityRejectsEntireMalformedObservation() {
+    let valid = "p12\0\nf3\0tREG\0n/fixture/blob\0\n"
+    let badNames = ["\\", #"\x"#, #"\xc"#, #"\xzz"#, #"\xC3\xa9"#, #"\xc3"#, #"\xc3\x28"#,
+                    #"\xc0\xaf"#, #"\xed\xa0\x80"#, #"\x2f"#, #"\x00"#, #"\xc2\x85"#,
+                    #"\n"#, #"\t"#, #"\q"#, "^A", "^@", "^_", "\n", "\t"]
+    let badRecords = ["p\0\n", "p5\0\n", "pX\0\nf4\0tREG\0n/foo\0\n", "f4\0\n", "n/foo\0\n",
+                      "p13\0\nfcwd\0tDIR\0n\0\n", "p13\0\nf4\0tREG\0n\0\n", "fcwd\0tDIR\0nrelative\0\n",
+                      "frtd\0tDIR\0n\0\n", "ftwd\0tDIR\0n\0\n", "ftxt\0tREG\0n\0\n", "fmem\0tREG\0n\0\n", "ffp.\0tREG\0n\0\n",
+                      "fbad\0tREG\0n/foo\0\n", "f4\0tREG\0n\\x2fhidden\0\n", "f4\0tREG\0n/foo\0n/bar\0\n",
+                      "f4\0tREG\0n/fixture/Permission denied\0\n", "\0\n"]
+    for suffix in badRecords + badNames.map({ "f4\0tREG\0n/fixture/" + $0 + "\0\n" }) {
+        #expect(throws: Check.self) { try Activity.parse(handles: valid + suffix, commands: "/bin/owner\n") }
+    }
+}
+
 /// Explicit native coverage lane. No paths or process names from the host are logged.
 @Test(.enabled(if: ProcessInfo.processInfo.environment["THOROUGHLY_ACTIVITY_TEST"] == "1"))
 func nativeProbeFindsGeneratedOpenHandleAndCLI() throws {
     try Sandbox().run { s in
-        let handle = try FileHandle(forReadingFrom: s.rules[0].url.appendingPathComponent(fixtureCacheFile))
+        let file = s.rules[0].url.appendingPathComponent(#"café-🔥-\xc3\xa9"#)
+        try Data("fixture".utf8).write(to: file)
+        let handle = try FileHandle(forReadingFrom: file)
         defer { try? handle.close() }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sleep")
-        process.arguments = ["60"]
+        process.arguments = ["3"]
         try process.run()
-        defer { if process.isRunning { process.terminate() }; process.waitUntilExit() }
+        defer { process.waitUntilExit() }
         let observation = try Activity.probe()
         // Independently prove positive coverage for these two known PIDs. Never feed
         // the restricted view to a move. The complete probe may correctly refuse.
@@ -261,7 +307,7 @@ func nativeProbeFindsGeneratedOpenHandleAndCLI() throws {
             if include { handles += line + "\n" }
         }
         let snapshot = try Activity.parse(handles: handles, commands: observation.commands)
-        if observation.handles.contains("ferr\0") {
+        if observation.handles.contains("ferr\0") || observation.handles.contains("\0n(revoked)\0") {
             #expect(throws: Check.self) {
                 try Activity.parse(handles: observation.handles, commands: observation.commands)
             }
@@ -271,7 +317,7 @@ func nativeProbeFindsGeneratedOpenHandleAndCLI() throws {
             print("Full activity probe complete.")
         }
         let detectsCLI = snapshot.processes.contains("sleep")
-        let detectsOpen = snapshot.reason(s.rules[0]) == .open
+        let detectsOpen = snapshot.files.contains(file.path) && snapshot.reason(s.rules[0]) == .open
         #expect(detectsCLI && detectsOpen)
     }
 }
