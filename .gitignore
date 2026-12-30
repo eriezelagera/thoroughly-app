@@ -14,6 +14,7 @@ Config/Local*.xcconfig
 .agents/context/user.local.md
 .codex/local/
 /.codex/*
+!/.codex/config.toml
 !/.codex/agents/
 /.codex/agents/*
 !/.codex/agents/priority-reviewer.toml

@@ -4,8 +4,8 @@ Thoroughly is a native macOS utility for reviewing user-owned caches. The scanne
 
 ## Start here
 
-1. Read the nearest instructions, current request and [active checkpoint](docs/agent/session-continuity.md) first. After a fork or workspace switch, recheck them before replying, even read-only. Report access failures and never inherit approval. Work on the first unfinished authorized behavior only. Stop at the requested handoff.
-2. Stay in the primary checkout unless another worktree is explicitly authorized. Never clean, stash, reset or rewrite history to manufacture a baseline. Consult the [ownership map](CONTRIBUTING.md#work-on-the-app) and [tool exceptions](docs/agent/tool-routing.md). Search the entire permitted log range and return only counts and bounded, redacted excerpts.
+1. Read the nearest instructions and current request. Apply the [tool routing and capture rules](docs/agent/tool-routing.md) before opening the [active checkpoint](docs/agent/session-continuity.md). After a fork or workspace switch, repeat this sequence before replying, even read-only. Report access failures and never inherit approval. Work on the first unfinished authorized behavior only. Stop at the requested handoff.
+2. Stay in the primary checkout unless another worktree is explicitly authorized. Never clean, stash, reset or rewrite history to manufacture a baseline. Consult the [ownership map](CONTRIBUTING.md#work-on-the-app). Search the entire permitted log range and return only counts and bounded, redacted excerpts.
 3. Apply the [review gates](docs/agent/validation.md) before edits and on the final diff. For naming or delivery follow [shipping](docs/agent/shipping.md), including mandatory title checks and readback. Discussion and preparation authorize no writes.
 
 ## Permanent boundaries
