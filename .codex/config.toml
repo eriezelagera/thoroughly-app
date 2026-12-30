@@ -1,2 +1,0 @@
-[plugins."context-mode@context-mode".mcp_servers.context-mode]
-enabled_tools = ["ctx_index", "ctx_search", "ctx_stats"]

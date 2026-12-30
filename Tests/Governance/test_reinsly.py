@@ -46,14 +46,22 @@ class ProjectRoutingTests(unittest.TestCase):
         self.assertEqual((role["model"], role["model_reasoning_effort"]), ("gpt-6.2-sol", "high"))
 
     def test_no_second_event_or_continuity_owner(self):
-        self.assertEqual(POLICY["continuity"]["owner"], "none")
+        self.assertEqual(POLICY["continuity"]["owner"], "provider")
         self.assertEqual(POLICY["continuity"]["checkpoint_dir"], ".agents/local")
-        for event in ("session_start", "pre_tool_use", "post_tool_use"):
+        for event in ("session_start", "pre_tool_use", "post_tool_use", "stop"):
             self.assertIs(POLICY["hooks"][event], False)
+        self.assertIs(POLICY["session"]["auto_title"], False)
         self.assertFalse((ROOT / ".codex/hooks.json").exists())
         context = POLICY["tools"]["context"]
         self.assertEqual((context["provider"], context["mode"]), ("context-mode", "preferred"))
-        self.assertEqual(context["optional_operations"], [])
+        self.assertNotIn("optional_operations", context)
+
+    def test_capture_guard_precedes_checkpoint_access(self):
+        self.assertLess(INSTRUCTIONS.index("docs/agent/tool-routing.md"),
+                        INSTRUCTIONS.index("docs/agent/session-continuity.md"))
+        routing = (ROOT / "docs/agent/tool-routing.md").read_text()
+        self.assertIn("Verify capture and replay are off", routing)
+        self.assertIn("only sanitized public inputs", routing)
 
     def test_apple_profile_preserves_local_tool_preferences(self):
         self.assertEqual(POLICY["profiles"], ["apple"])

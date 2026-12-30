@@ -1,15 +1,16 @@
-# Git SHA-256 3d186ceb89a6d03635ed6e8c87e300ff9b907f99110e26375429309438925ba1
-# Offline SHA-256 c66134028bc5b54559455b30a28799252255be0fa0d15c0177e4bca9b3fcd866
+# Git SHA-256 a9d1dd608f0b969f1f01fb48a91a71576e2a76bd0aca600e5387fb80f4c295d0
+# Offline SHA-256 d0ecd5b75a1ac4a162b368a0cbfc1c3ec269a827204cf61b39fb35612ba9ea0d
 schema_version = 1
 profiles = ["apple"]
-continuity = { owner = "none", checkpoint_dir = ".agents/local" }
-hooks = { session_start = false, pre_tool_use = false, post_tool_use = false }
+continuity = { owner = "provider", checkpoint_dir = ".agents/local" }
+hooks = { session_start = false, pre_tool_use = false, post_tool_use = false, stop = false }
+session = { auto_title = false }
 
 [tools]
 shell = { mode = "preferred", provider = "rtk" }
 markdown = { mode = "preferred", provider = "mdq" }
 semantic = { mode = "preferred", provider = "serena" }
-context = { mode = "preferred", provider = "context-mode", optional_operations = [] }
+context = { mode = "preferred", provider = "context-mode" }
 
 [size]
 reference = 500
