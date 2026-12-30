@@ -44,14 +44,15 @@ Keep changes focused and use native Apple APIs.
 
 | Area | Start here |
 | --- | --- |
-| SwiftUI window and review flow | [Entry point](Thoroughly/App/ThoroughlyApp.swift) and [features](Thoroughly/Features) |
-| Supported paths and app filters | [Catalog.swift](Packages/ThoroughlyCore/Sources/ThoroughlyCore/Catalog.swift) |
-| App inventory and version matching | [Leftovers.swift](Packages/ThoroughlyCore/Sources/ThoroughlyCore/Leftovers.swift) |
-| Scanning and eligibility | [Review.swift](Packages/ThoroughlyCore/Sources/ThoroughlyCore/Review.swift) |
-| Activity, path integrity, dispatch and receipts | [Safety](Packages/ThoroughlyCore/Sources/ThoroughlyCore/Safety) and [move contract](docs/agent/moves.md) |
+| Native window | [ThoroughlyApp](Thoroughly/App/ThoroughlyApp.swift) and [ReviewWindow, ReviewModel, FindingRow and FindingInspector](Thoroughly/Features/Review) |
+| Allowed paths and drop filters | [Catalog.rules and Rule.matches](Packages/ThoroughlyCore/Sources/ThoroughlyCore/Catalog.swift) feed Dashboard and allowlist tests |
+| Stale and missing apps | [AppInventory and Leftovers.rules](Packages/ThoroughlyCore/Sources/ThoroughlyCore/Leftovers.swift) determine fresh candidate membership. See LeftoversTests |
+| Selection and confirmation | [SelectionState and SelectionPlan](Packages/ThoroughlyCore/Sources/ThoroughlyCore/Selection) project units and freeze intent for ConfirmationSheet, receipts and binding tests |
+| Folder inspection | [InspectionTarget](Packages/ThoroughlyCore/Sources/ThoroughlyCore/Safety/InspectionTarget.swift), FolderAccessCoordinator and FolderPicker limit rescans to the granted folder without persisting a grant |
+| Eligibility, dispatch and receipts | [Review.inspect](Packages/ThoroughlyCore/Sources/ThoroughlyCore/Review.swift) and [Activity.current, PathSafety, TrashCoordinator.run and MoveJournal](Packages/ThoroughlyCore/Sources/ThoroughlyCore/Safety) enforce the [move contract](docs/agent/moves.md) |
 | Regression tests | [ThoroughlyCoreTests](Packages/ThoroughlyCore/Tests/ThoroughlyCoreTests) |
 | Product and workflow tests | [Integration](ThoroughlyTests), [UI](ThoroughlyUITests) and [fixtures](Tests/Fixtures) |
-| Build and distribution | [Config](Config), [channels](docs/channels.md) and [resources](Thoroughly/Resources) |
+| Build and distribution | [Xcode project](Thoroughly.xcodeproj), [Core package](Packages/ThoroughlyCore/Package.swift), [Direct build](Build.command), [bundle identity](Config/Info.plist), [channels](docs/channels.md) and [resources](Thoroughly/Resources) |
 
 ## Run the tests
 

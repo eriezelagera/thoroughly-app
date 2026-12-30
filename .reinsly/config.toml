@@ -1,0 +1,20 @@
+# Marketplace pair 0.1.0. Verify both payloads before use.
+# Git SHA-256 3d186ceb89a6d03635ed6e8c87e300ff9b907f99110e26375429309438925ba1
+# Offline SHA-256 c66134028bc5b54559455b30a28799252255be0fa0d15c0177e4bca9b3fcd866
+schema_version = 1
+profiles = ["apple"]
+continuity = { owner = "provider", checkpoint_dir = ".agents/local" }
+hooks = { session_start = false, pre_tool_use = false, post_tool_use = false }
+
+[tools]
+shell = { mode = "preferred", provider = "rtk" }
+markdown = { mode = "preferred", provider = "mdq" }
+semantic = { mode = "preferred", provider = "serena" }
+context = { mode = "preferred", provider = "context-mode", optional_operations = [] }
+
+[size]
+reference = 500
+include = [
+    "Thoroughly/**", "Config/**", "Thoroughly.xcodeproj/project.pbxproj",
+    "Packages/ThoroughlyCore/Package.swift", "Packages/ThoroughlyCore/Sources/**",
+]

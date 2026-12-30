@@ -11,7 +11,9 @@
 
 For Very High changes record affected users, data, compatibility alternative and reversal. Preserve compatible behavior unless the user chose otherwise. Do not backdate a missed review. If a required gate was missed, stop dependent work and review the pinned pre-edit state and current diff separately. Obtain a disposition before continuing.
 
-Primary review uses thoroughly-risk-review. Each mandatory independent gate requires a fresh read-only priority reviewer, scoped to one artifact. Provide a neutral packet with the contract, pinned files and revision, exclusions, test evidence, uncertainties and a 600-word findings budget. Do not send primary reasoning or reuse an earlier verdict. Record the response immediately in the [private checkpoint](session-continuity.md).
+Use the [shared methods](../../AGENTS.md#workflow-owners) for primary review and validation. The matrix above controls every gate, including offline. Use one primary (GPT-6.2 Sol Medium recommended), subagents only for mandatory or requested independent reviews. Record actual eligibility and escalate or block unresolved consequential decisions. Never silently downgrade.
+
+Each mandatory independent gate requires one fresh read-only priority reviewer for one artifact. Delivery must check that receipt before writing. Never dispatch twice for the same gate. Provide only the contract, pinned files and revision, exclusions, test evidence, uncertainties and a 600-word findings budget. Do not send primary reasoning or reuse an earlier verdict. Record the response immediately in the [private checkpoint](session-continuity.md).
 
 ### Independent review evidence
 
@@ -22,19 +24,15 @@ For each new review, verify and record all of the following.
 - The exact revision and scope. For a diff, pin both revisions or the base and exact uncommitted patch. Have the reviewer independently reproduce the SHA-256 digest of the reviewed inputs or binary diff.
 - Actual runtime model and effort when independently observable. For a fresh in-chat reviewer meeting every requirement above, record unavailable runtime fields as **unverified**. Those fields alone may remain unavailable. A known mismatch, missing required evidence or unavailable mandatory route blocks the gate.
 
-GPT-6.2 Sol High applies to independent reviews only. Keep implementation with the primary agent and retain the [primary recommendation](planning.md). Use subagents only for independent review.
-
-This rule applies prospectively. Preserve prior receipts and use the separate recovery reviews above for missing gates. Recheck changed artifacts before accepting them. A static review cannot establish runtime proof.
+Reserve GPT-6.2 Sol High for independent reviews. Preserve prior receipts, recover missing gates as above and recheck changed artifacts. Static review cannot establish runtime proof.
 
 P0 severity means immediate harm such as moving unapproved user data. P1 means consequential broken behavior or a material risk such as a missing protection. Check administrator-free operation, target identity, stale approval, evidence loss, duplicate moves, privacy and recovery. Fix substantiated findings and refresh affected checks and reviews before release.
 
 ## Reproduce the baseline
 
-Use a standard macOS account and a local Swift 6 toolchain with Xcode. Run from the repository root. No device, cloud account or administrator access is needed. Follow [tool routing](tool-routing.md) when using an agent.
+Use a standard macOS account with Swift 6 and Xcode. From the repository root check the package with `swift package --package-path Packages/ThoroughlyCore describe` and run the [ordinary Core tests](../../CONTRIBUTING.md#run-the-tests) with all live probes disabled. Follow [tool routing](tool-routing.md) when using an agent.
 
 ```sh
-swift package --package-path Packages/ThoroughlyCore describe
-env -u THOROUGHLY_TRASH_TEST -u THOROUGHLY_ACTIVITY_TEST -u THOROUGHLY_SYNTHETIC_AFM swift test --package-path Packages/ThoroughlyCore -c release
 ./Build.command --build-only
 plutil -lint dist/Thoroughly.app/Contents/Info.plist
 codesign --verify --strict dist/Thoroughly.app
@@ -64,7 +62,7 @@ Record the real Swift Testing counts and skip reasons. Require a completed, read
 
 ## Proof levels
 
-Start with a failing regression where practical. Test pure decisions, then inject time or identifiers, then test normalized filesystem and framework outcomes. Use native integration when the OS behavior itself matters. Keep the lanes separate. Include at least one adjacent invariant and interruption, denial, retry or stale-result cases where relevant. No generic success count proves a real Trash move, model inference or permission flow.
+Start with a failing regression where practical. Test pure decisions and injected time or identities before filesystem outcomes. Use native integration for OS behavior. Preserve target and resource identity, keyboard access, accessibility and localization. Justify narrow AppKit bridges or dependencies. Exercise the intended interaction and an adjacent invariant, including interruption, denial, retry or stale results where relevant. A test count cannot prove a real Trash move, model inference or permission flow.
 
 Use generated temporary folders. Keep tests independent of the user's caches and projects. Never direct a manual scan or move at real data as part of routine validation. Inspect new and untracked files as well as staged and unstaged diffs. Refresh impacted evidence after any relevant change. Report blocked lanes precisely.
 
