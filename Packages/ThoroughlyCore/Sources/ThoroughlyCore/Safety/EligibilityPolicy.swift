@@ -42,17 +42,28 @@ enum EligibilityPolicy {
         private var knownParents = Set<String>()
         private(set) var unresolved: Gap?
 
-        init(_ candidates: [Rule]) {
+        init(_ candidates: [Rule], deadline: ContinuousClock.Instant? = nil) {
             for rule in candidates {
-                if Task.isCancelled { return }
+                if Task.isCancelled || deadline.map({ ContinuousClock.now >= $0 }) == true {
+                    unresolved = .budget
+                    return
+                }
                 add(rule.id, rule)
                 if let raw = realpath(rule.id, nil) {
                     defer { free(raw) }
-                    guard let physical = String(validatingCString: raw) else { unresolved = .unsafe; continue }
+                    guard let physical = String(validatingCString: raw) else {
+                        unresolved = .unsafe
+                        continue
+                    }
                     if !physical.utf8.elementsEqual(rule.id.utf8) {
                         add(physical, rule)
                     }
                 } else if errno != ENOENT && errno != ENOTDIR {
+                    // Only a proven, direct self-link has no physical destination.
+                    // Unreadable ancestors, longer cycles and I/O failures stay locked.
+                    if errno == ELOOP, rule.isDormantManager,
+                       let target = try? FileManager.default.destinationOfSymbolicLink(atPath: rule.id),
+                       target.utf8.elementsEqual(rule.id.utf8) { continue }
                     unresolved = .current
                 }
             }

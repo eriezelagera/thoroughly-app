@@ -17,6 +17,10 @@ struct RegistryFiles {
             }
             parent.append(component: component, directoryHint: .isDirectory)
         }
+        return try withExistingLock(directory: directory, operation)
+    }
+
+    static func withExistingLock<T>(directory: URL, _ operation: (Self) throws -> T) throws -> T {
         return try PathSafety.withTarget(directory) { fd, chain in
             guard let id = chain.last, id.mode & 0o777 == 0o700, flock(fd, LOCK_EX | LOCK_NB) == 0
             else { throw Check.unsafe }

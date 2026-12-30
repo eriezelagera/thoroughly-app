@@ -2,6 +2,100 @@ import Foundation
 import Testing
 @testable import ThoroughlyCore
 
+@Test func mobileBuildWorkspacesRemainInspectionOnlyAndKeepDisabledVetoes() async throws {
+    let sandbox = Sandbox()
+    let home = sandbox.root
+    let fm = FileManager.default
+    defer { try? fm.removeItem(at: home) }
+    let base = home.appendingPathComponent("Library/Developer/MobileBuildMCP/workspaces")
+    let workspace = base.appendingPathComponent("Demo-0123456789ab")
+    let derived = workspace.appendingPathComponent("DerivedData")
+    let project = derived.appendingPathComponent("Canvas-abcdef012345")
+    let target = home.appendingPathComponent("Library/Caches/Codex/Default/Cache/Cache_Data")
+    try fm.createDirectory(at: target, withIntermediateDirectories: true)
+    try Data().write(to: target.appendingPathComponent("data_0"))
+    for root in [workspace, derived, project, derived.appendingPathComponent("Unverified"),
+                 workspace.appendingPathComponent("test-products/Other-abcdef012345"),
+                 base.appendingPathComponent("Unverified-abc/DerivedData")] {
+        for name in ["Build", "Logs", "Index.noindex"] {
+            try fm.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true)
+        }
+        try Data().write(to: root.appendingPathComponent("info.plist"))
+        try Data().write(to: root.appendingPathComponent("Index.noindex/Fixture-ABCD1234.pcm"))
+    }
+    let link = project.appendingPathComponent("ModuleCache.noindex")
+    try fm.createSymbolicLink(at: link, withDestinationURL: target)
+    let tmp = home.appendingPathComponent("tmp")
+    let store = PluginStore(home: home)
+    let enabled = await store.load()
+    let request = ScanRequest()
+    let resolver = RuleResolver.resolve(mode: .caches, discovery: Discovery(), home: home, tmp: tmp, inventory: AppInventory())
+    let roots = resolver.visible.compactMap(\.buildRoot)
+    #expect(roots.count == 15 && Set(roots.map(\.path)) == [workspace.path, derived.path, project.path])
+    let index = try #require(resolver.visible.first { $0.id == project.path + "/Index.noindex" })
+    let snapshot = ScanSnapshot.build(rules: [index], activity: inactive)
+    let row = try #require(SelectionState(snapshot).visible.first)
+    #expect(row.appName == "MobileBuildMCP" && row.isBuildWorkspace && !row.selectable)
+    #expect(throws: Check.unsafe) { try Review.authorize(row, activity: inactive) }
+    #expect(SelectionState(snapshot, exclusions: [.init(.app, "Xcode")]).visible.isEmpty)
+    let disabled = try await store.setEnabled(false, id: BuiltinCatalog.workspaceID, in: enabled)
+    for dispatch in [true, false] {
+        let filtered = try disabled.applying(to: resolver, request: request, home: home,
+                                             discovery: Discovery(), dispatch: dispatch)
+        #expect(!filtered.visible.contains { $0.buildRoot != nil })
+        #expect(filtered.constraints.contains { $0.id == link.path })
+        let codex = try #require(filtered.visible.first { $0.id == target.path })
+        #expect(!EligibilityPolicy.permits(codex, among: filtered.visible + filtered.constraints))
+    }
+}
+
+@Test(arguments: [true, false], ["workspaceLink", "derivedLink", "denied"])
+func uncertainNestedWorkspaceRevokesFinalMove(enabled: Bool, fault: String) async throws {
+    let sandbox = Sandbox()
+    let home = sandbox.root
+    let fm = FileManager.default
+    defer { try? fm.removeItem(at: home) }
+    let workspace = home.appendingPathComponent("Library/Developer/MobileBuildMCP/workspaces/Demo-0123456789ab")
+    let derived = workspace.appendingPathComponent("DerivedData")
+    let target = home.appendingPathComponent("Library/Caches/Codex/Default/Cache/Cache_Data")
+    for url in [workspace, target] { try fm.createDirectory(at: url, withIntermediateDirectories: true) }
+    try Data().write(to: target.appendingPathComponent("data_0"))
+    let store = PluginStore(home: home)
+    let initial = await store.load()
+    let policy = enabled ? initial : try await store.setEnabled(false, id: BuiltinCatalog.workspaceID, in: initial)
+    var late = false
+    func resolve(dispatch: Bool) throws -> RuleResolver {
+        let denied = late && fault == "denied"
+        let discovery = Discovery(permits: { !denied || $0.path != derived.path })
+        let base = RuleResolver.resolve(mode: .caches, discovery: discovery, home: home,
+                                        tmp: home.appendingPathComponent("tmp"), inventory: AppInventory())
+        #expect((discovery.aliasFailure != nil) == late)
+        return try policy.applying(to: base, request: ScanRequest(), home: home,
+                                   discovery: discovery, dispatch: dispatch)
+    }
+    let rule = try #require(try resolve(dispatch: false).visible.first { $0.id == target.path })
+    let row = try Review.inspect(rule, activity: inactive)
+    try #require(row.selectable)
+    let receipt = try TrashCoordinator(journal: sandbox.journal, rules: { _ in
+        guard let policy = try? resolve(dispatch: true) else { Issue.record("Lost policy"); return [] }
+        return policy.visible + policy.constraints
+    }, activity: { inactive }, beforeFinalCheck: {
+        let project = derived.appendingPathComponent("Canvas-abcdef012345")
+        try fm.createDirectory(at: project, withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: project.appendingPathComponent("ModuleCache.noindex"), withDestinationURL: target)
+        if fault != "denied" {
+            let original = fault == "workspaceLink" ? workspace : derived
+            let relocated = home.appendingPathComponent("Relocated")
+            try fm.moveItem(at: original, to: relocated)
+            try fm.createSymbolicLink(at: original, withDestinationURL: relocated)
+        }
+        late = true
+    }) { _ in Issue.record("Hidden workspace alias reached move adapter"); return nil }.run([row])
+    #expect(late && receipt.items.first?.state == .skipped)
+    let rescanned = try resolve(dispatch: false)
+    #expect(rescanned.visible.first { $0.id == target.path }?.reviewOnly == true)
+}
+
 @Test func existingCatalogIsAnExactAllowlist() throws {
     try Sandbox().run { s in
         let fm = FileManager.default
@@ -26,8 +120,13 @@ import Testing
         for name in recognized {
             paths += (shared + ["Index.noindex", "CompilationCache.noindex"]).map { name + "/" + $0 }
         }
+        let extensions = try JSONDecoder().decode([ManagerCapabilityTests.Fixture].self,
+            from: Data(contentsOf: plugins.appending(path: "fixtures/v3/acceptance.json")))
+        paths += extensions.map(\.path)
         #expect(rules.map(\.id).sorted() == paths.map { s.root.path + "/" + $0 }.sorted())
-        #expect(rules.filter { $0.buildRoot == nil && $0.reviewOnly }.map(\.title) == ["uv packages"])
+        let locked = rules.filter { $0.buildRoot == nil && $0.reviewOnly }
+        #expect(locked.filter { $0.packageManager?.additive != true }.map(\.title) == ["uv packages"])
+        #expect(locked.compactMap { $0.packageManager?.additive == true ? $0.packageManager?.ruleID : nil } == extensions.map(\.id))
         #expect(rules.filter { $0.buildRoot != nil }.allSatisfy { $0.reviewOnly })
     }
 }
@@ -200,7 +299,7 @@ func extensionAloneNeverAuthorizes(_ filename: String) throws {
         try fm.createSymbolicLink(at: alias, withDestinationURL: child)
         let rows = [root, child, alias, lookalike].map { Rule("Sample", "Tests", $0, "Generated") }
         for mode in [ScanRequest.Mode.caches, .leftovers, .combined] {
-            let request = ScanRequest(mode: mode, excludedLocations: [.npm])
+            let request = ScanRequest(mode: mode, excludedLocations: [ScanLocation(rawValue: ".npm")!])
             let scan = ScanSnapshot.build(rules: rows, activity: inactive, request: request, home: s.root)
             #expect(scan.entries.map(\.id) == [lookalike.path])
             #expect(scan.entries.first?.selectable == true)
@@ -223,7 +322,7 @@ func extensionAloneNeverAuthorizes(_ filename: String) throws {
             return .init(visible: [], constraints: [])
         }
         #expect(widened.coverage == .failed(.denied) && widened.entries.isEmpty)
-        let request = ScanRequest(inspection: grant, excludedLocations: [.gradle])
+        let request = ScanRequest(inspection: grant, excludedLocations: [ScanLocation(rawValue: ".gradle")!])
         let result = Review.inventory(request, activity: inactive) { _ in
             Issue.record("Unexpected full scan")
             return .init(visible: [], constraints: [])

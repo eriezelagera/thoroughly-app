@@ -1,5 +1,6 @@
 import SwiftUI
 import XCTest
+import os
 import ThoroughlyCore
 
 /// Unhosted private harness. No production scanner, journal, picker or Trash adapter.
@@ -15,13 +16,23 @@ enum Review {
     @MainActor static var busy: Bool?
     @TaskLocal static var emptyInventory = false
     @TaskLocal static var partialInventory = false
+    @TaskLocal static var managerInventory = false
+    @TaskLocal static var managerActivityKnown: Bool?
     @MainActor static func scan(_ request: ScanRequest, using coordinator: ScanCoordinator) async -> ScanSnapshot {
+        if let managerActivityKnown {
+            return await RecoveryFixture.managerScan(request, using: coordinator, activityKnown: managerActivityKnown)
+        }
+        if managerInventory { return RecoveryFixture.managerInventory(request) }
         if emptyInventory || partialInventory { return RecoveryFixture.inventory(request, partial: partialInventory) }
         if let busy { return RecoveryFixture.preview(request, busy: busy) }
         if let sample, let result = try? RecoveryFixture.accessInventory(request, generated: sample) { return result }
         return RecoveryFixture.websiteInventory(request)
     }
-    static func withExclusionChange(_ update: () throws -> Void) throws { try update() }
+    static let exclusionBusy = OSAllocatedUnfairLock(initialState: false)
+    static func withExclusionChange(_ update: () throws -> Void) throws {
+        guard !exclusionBusy.withLock({ $0 }) else { throw CancellationError() }
+        try update()
+    }
 
     static func moveToTrash(_ entries: [Entry], exclusions: ReviewExclusions) throws -> Receipt {
         if entries.count == 1, entries.first?.independent == true {
@@ -51,6 +62,206 @@ enum Review {
 
 @MainActor
 final class ReviewBindingTests: XCTestCase {
+    func testPluginInfoClonesToNewUntestedDraftOnly() async throws {
+        let model = ReviewModel()
+        let manager = PluginManager(model)
+        await manager.reload()
+        let state = try XCTUnwrap(manager.state)
+        let item = try XCTUnwrap(state.items.first { $0.id == "codex-cache" })
+        manager.detail = item
+        let configuration = try item.configurationJSON()
+        XCTAssertTrue(configuration.contains("codex-cache") && configuration.contains("codex-js"))
+        manager.clone(item)
+        let draft = try XCTUnwrap(manager.draft)
+        XCTAssertNil(manager.detail)
+        XCTAssertNil(draft.app)
+        XCTAssertNil(draft.preview)
+        XCTAssertNil(draft.replacing)
+        XCTAssertNil(draft.source)
+        XCTAssertEqual(draft.clonedFrom, .builtin)
+        XCTAssertEqual(draft.document.application.bundleID, "com.openai.codex")
+        XCTAssertTrue(draft.document.id.hasPrefix("personal."))
+        XCTAssertThrowsError(try draft.choose(PluginHost.chooseApp()))
+        draft.document.name = "Customized"
+        manager.draft = nil
+        XCTAssertEqual(try item.configurationJSON(), configuration)
+        let stored = await manager.store.load()
+        XCTAssertEqual(state, stored)
+    }
+
+    func testManagerMeasurementsAreUnverifiedAndSeparateFromGuide() async throws {
+        for known in [false, true] {
+            let model = ReviewModel()
+            let started = Date()
+            Review.$managerActivityKnown.withValue(known) { model.start() }
+            try await idle(model)
+            let state = try XCTUnwrap(model.selection)
+            XCTAssertEqual(state.complete, known)
+            for manager in [PackageManager.homebrew, .uv] {
+                let row = try XCTUnwrap(state.visible.first { $0.packageLayout == manager })
+                model.details = row
+                let guide = try XCTUnwrap(ManagerCommands(row))
+                let result = await model.packageEvidence(for: row, revision: model.inspectorRevision)
+                let facts = try XCTUnwrap(result)
+                XCTAssertEqual(facts.scannedFolder.path, row.id)
+                XCTAssertEqual(facts.generation, state.snapshot.request.generation)
+                XCTAssertTrue((started...Date()).contains(facts.scannedAt))
+                XCTAssertEqual(facts.allocatedBytes, 0)
+                XCTAssertEqual(facts.fileCount, manager == .homebrew ? 1 : 2)
+                XCTAssertEqual(facts.isPartial, !known)
+                XCTAssertEqual(facts.activityLabel, known ? (manager == .uv ? "In use" : "No use observed") : "Unavailable")
+                XCTAssertTrue(facts.scopeNote.contains(manager == .homebrew ? "downloads" : "uv"))
+                XCTAssertFalse(facts.managerVerified)
+                XCTAssertTrue(guide.reported.isEmpty)
+                XCTAssertFalse(guide.matches || guide.acknowledged)
+                XCTAssertTrue(model.selection?.selected.isEmpty == true)
+                XCTAssertNil(model.plan)
+                if !known { XCTAssertFalse(row.selectable) }
+            }
+        }
+    }
+
+    func testManagerEvidenceRejectsRetiredPresentations() async throws {
+        let model = ReviewModel()
+        Review.$managerActivityKnown.withValue(false) { model.start() }
+        try await idle(model)
+        let row = try XCTUnwrap(model.selection?.visible.first { $0.packageLayout == .uv })
+        model.details = row
+        let old = model.inspectorRevision
+        model.details = nil
+        model.details = row
+        let retired = await model.packageEvidence(for: row, revision: old)
+        XCTAssertNil(retired)
+        let reopened = await model.packageEvidence(for: row, revision: model.inspectorRevision)
+        XCTAssertNotNil(reopened)
+        model.query = "sample.whl"
+        XCTAssertEqual(model.selection?.visible.count, 1)
+        let child = await model.packageEvidence(for: row, revision: model.inspectorRevision)
+        XCTAssertNil(child)
+        model.query = ""
+        let cancelled = await Task { @MainActor in
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await model.packageEvidence(for: row, revision: model.inspectorRevision)
+        }.value
+        XCTAssertNil(cancelled)
+        model.pluginsChanged()
+        let stale = await model.packageEvidence(for: row, revision: model.inspectorRevision)
+        XCTAssertNil(stale)
+    }
+
+    func testManualCommandsRequireExactLocationAndCurrentReview() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let model = ReviewModel()
+        Review.$managerInventory.withValue(true) { model.start() }
+        try await idle(model)
+        let state = try XCTUnwrap(model.selection)
+        let scan = state.snapshot.request.generation
+        for manager in [PackageManager.homebrew, .uv] {
+            let row = try XCTUnwrap(state.visible.first { $0.rule.packageManager == manager })
+            model.details = row
+            let guide = try XCTUnwrap(ManagerCommands(row))
+            func current() -> Bool { model.acceptsManualGuide(row, scan: scan) }
+            let brew = manager == .homebrew
+            let copied0 = await guide.copy(guide.begin(guide.location), to: board, current: current)
+            XCTAssertTrue(copied0)
+            XCTAssertEqual(board.string(forType: .string), brew ? "brew --cache" : "uv cache dir")
+            XCTAssertEqual(guide.expected, brew ? row.rule.url.deletingLastPathComponent().path : row.rule.url.path)
+            for suffix in ["/downloads", "-other", "\nextra", "/..", " "] {
+                guide.reported = guide.expected + suffix
+                guide.acknowledged = true
+                let copied1 = await guide.copy(guide.begin(guide.check), to: board, current: current)
+                XCTAssertFalse(copied1)
+                let copied2 = await guide.copy(guide.begin(guide.cleanup), to: board, current: current)
+                XCTAssertFalse(copied2)
+            }
+            guide.reported = guide.expected
+            XCTAssertFalse(guide.acknowledged)
+            let copied3 = await guide.copy(guide.begin(guide.check), to: board, current: current)
+            XCTAssertTrue(copied3)
+            XCTAssertEqual(board.string(forType: .string), brew ? "HOMEBREW_NO_AUTOREMOVE=1 brew cleanup --dry-run" : "uv cache size")
+            let copied4 = await guide.copy(guide.begin(guide.cleanup), to: board, current: current)
+            XCTAssertFalse(copied4)
+            guide.acknowledged = true
+            let other = try ManagerStrategy(brew ? .uv : .homebrew)
+            let copied5 = await guide.copy(guide.begin(other.manual(.cleanup)), to: board, current: current)
+            XCTAssertFalse(copied5)
+            let copied6 = await guide.copy(guide.begin(guide.cleanup + " --force"), to: board, current: current)
+            XCTAssertFalse(copied6)
+            // Withdraw at the final live review check, after initial validation.
+            let before = board.changeCount
+            for revoke in [{ guide.acknowledged = false }, { guide.reported = guide.expected + "-other" },
+                           { guide.cancel() }, { _ = guide.begin(guide.cleanup) },
+                           { guide.acknowledged = false; guide.acknowledged = true }] {
+                guide.reported = guide.expected
+                guide.acknowledged = true
+                var checks = 0
+                let result = await guide.copy(guide.begin(guide.cleanup), to: board) {
+                    checks += 1
+                    if checks == 2 { revoke() }
+                    return current()
+                }
+                XCTAssertEqual(checks, 2)
+                XCTAssertFalse(result)
+                XCTAssertEqual(board.changeCount, before)
+            }
+            Review.exclusionBusy.withLock { $0 = true }
+            let leased = await guide.copy(guide.begin(guide.cleanup), to: board, current: current)
+            Review.exclusionBusy.withLock { $0 = false }
+            XCTAssertFalse(leased)
+            XCTAssertEqual(board.changeCount, before)
+            let copied7 = await guide.copy(guide.begin(guide.cleanup), to: board, current: current)
+            XCTAssertTrue(copied7)
+            let literal = brew ? "HOMEBREW_NO_AUTOREMOVE=1 brew cleanup" : "uv cache prune"
+            XCTAssertEqual(board.string(forType: .string), literal)
+            let count = board.changeCount
+            let changed = row.rule.url.appending(path: "changed")
+            var checks = 0
+            let stale = await guide.copy(guide.begin(guide.cleanup), to: board) {
+                checks += 1
+                if checks == 2 {
+                    do { try Data([1]).write(to: changed, options: .withoutOverwriting) }
+                    catch { XCTFail("Could not change the disposable store") }
+                }
+                return current()
+            }
+            XCTAssertEqual(checks, 2)
+            try FileManager.default.removeItem(at: changed)
+            XCTAssertFalse(stale)
+            XCTAssertEqual(board.changeCount, count)
+            model.details = nil
+            let copied8 = await guide.copy(guide.begin(guide.location), to: board, current: current)
+            XCTAssertFalse(copied8)
+            XCTAssertEqual(board.string(forType: .string), literal)
+            XCTAssertTrue(model.selection?.selected.isEmpty == true)
+        }
+        for manager in [PackageManager.homebrew, .uv] {
+            let row = try XCTUnwrap(state.visible.first { $0.rule.packageManager == manager })
+            let changed = row.rule.url.appending(path: "unexpected")
+            try Data([1]).write(to: changed, options: .withoutOverwriting)
+            defer { try? FileManager.default.removeItem(at: changed) }
+            let changedState = SelectionState(RecoveryFixture.managerInventory(ScanRequest()))
+            let unknown = try XCTUnwrap(changedState.visible.first { $0.rule.packageManager == manager })
+            XCTAssertNil(unknown.packageLayout)
+            let diagnostic = try XCTUnwrap(ManagerCommands(unknown))
+            diagnostic.reported = diagnostic.expected
+            diagnostic.acknowledged = true
+            for line in [diagnostic.location, diagnostic.check] {
+                let copied = await diagnostic.copy(diagnostic.begin(line), to: board) { true }
+                XCTAssertTrue(copied)
+                XCTAssertEqual(board.string(forType: .string), line)
+            }
+            let denied = await diagnostic.copy(diagnostic.begin(diagnostic.cleanup), to: board) { true }
+            XCTAssertFalse(denied)
+            XCTAssertEqual(board.string(forType: .string), diagnostic.check)
+        }
+        let marker = try XCTUnwrap(state.visible.first { $0.tombstoneCount == 2 })
+        XCTAssertNil(ManagerCommands(marker))
+        let row = try XCTUnwrap(state.visible.first { $0.rule.packageManager == .uv })
+        model.pluginsChanged()
+        XCTAssertFalse(model.acceptsManualGuide(row, scan: scan))
+    }
+
     func testRemovingAnExclusionInAnotherCopyCannotReviveAnApproval() async throws {
         let domain = "local.thoroughly.settings." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
@@ -98,7 +309,7 @@ final class ReviewBindingTests: XCTestCase {
         XCTAssertNil(first.selection)
         XCTAssertTrue(first.idle)
         XCTAssertFalse(first.reviewing)
-        stale.exclude(.npm, enabled: true)
+        stale.exclude(ScanLocation(rawValue: ".npm")!, enabled: true)
         XCTAssertEqual(stale.resultExclusions, [rule])
         XCTAssertTrue(stale.exclusions.isEmpty)
         first.start()
@@ -217,29 +428,29 @@ final class ReviewBindingTests: XCTestCase {
         model.appearance = .dark
         model.defaultGrouping = .location
         model.start()
-        model.exclude(.npm, enabled: true)
+        model.exclude(ScanLocation(rawValue: ".npm")!, enabled: true)
         XCTAssertTrue(model.exclusions.isEmpty)
         try await idle(model)
         XCTAssertEqual(model.selection?.grouping, .location)
         let row = try XCTUnwrap(model.selection?.visible.first(where: \.selectable))
         model.toggle(row)
-        model.exclude(.npm, enabled: true)
+        model.exclude(ScanLocation(rawValue: ".npm")!, enabled: true)
         XCTAssertTrue(model.exclusions.isEmpty)
         model.review()
         let plan = try XCTUnwrap(model.plan)
-        model.exclude(.npm, enabled: true)
+        model.exclude(ScanLocation(rawValue: ".npm")!, enabled: true)
         XCTAssertTrue(model.exclusions.isEmpty)
         model.cancel()
         model.clear()
-        model.exclude(.npm, enabled: true)
+        model.exclude(ScanLocation(rawValue: ".npm")!, enabled: true)
         XCTAssertNil(model.selection)
         model.confirm(plan.id)
         XCTAssertTrue(model.idle)
         let next = ReviewModel(preferences: defaults)
         XCTAssertEqual(next.appearance, .dark)
         XCTAssertEqual(next.defaultGrouping, .location)
-        XCTAssertEqual(next.exclusions, [.npm])
-        next.exclude(.npm, enabled: false)
+        XCTAssertEqual(next.exclusions, [ScanLocation(rawValue: ".npm")!])
+        next.exclude(ScanLocation(rawValue: ".npm")!, enabled: false)
         XCTAssertTrue(ReviewModel(preferences: defaults).exclusions.isEmpty)
     }
 
@@ -293,7 +504,7 @@ final class ReviewBindingTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: domain) }
         let rules = [ResultExclusion(.filename, "*.webp")]
         defaults.set(try JSONEncoder().encode(rules), forKey: "resultExclusions")
-        defaults.set([ScanLocation.npm.rawValue, "unknown"], forKey: "excludedScanLocations")
+        defaults.set([".npm", "unknown"], forKey: "excludedScanLocations")
         let model = ReviewModel(preferences: defaults)
         model.start()
         XCTAssertTrue(model.invalidExclusions && model.idle)
@@ -302,20 +513,20 @@ final class ReviewBindingTests: XCTestCase {
         let saved = ReviewModel(preferences: defaults)
         XCTAssertFalse(saved.invalidExclusions)
         XCTAssertEqual(saved.resultExclusions, rules)
-        XCTAssertEqual(saved.exclusions, [.npm])
+        XCTAssertEqual(saved.exclusions, [ScanLocation(rawValue: ".npm")!])
 
-        defaults.set(ScanLocation.npm.rawValue, forKey: "excludedScanLocations")
+        defaults.set(".npm", forKey: "excludedScanLocations")
         let repaired = try DashboardSession().resetExclusions(ReviewExclusions(defaults), in: defaults)
-        XCTAssertEqual(repaired.locations, [.npm])
+        XCTAssertEqual(repaired.locations, [ScanLocation(rawValue: ".npm")!])
         XCTAssertEqual(repaired.rules, rules)
-        XCTAssertEqual(defaults.stringArray(forKey: "excludedScanLocations"), [ScanLocation.npm.rawValue])
+        XCTAssertEqual(defaults.stringArray(forKey: "excludedScanLocations"), [".npm"])
     }
 
     func testRollbackResetsOnlyUnreadableExclusionsAndPreservesFixedLocations() throws {
         let domain = "local.thoroughly.settings." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
         defer { defaults.removePersistentDomain(forName: domain) }
-        defaults.set([ScanLocation.npm.rawValue], forKey: "excludedScanLocations")
+        defaults.set([".npm"], forKey: "excludedScanLocations")
         defaults.set(Data([0]), forKey: "resultExclusions")
         let invalid = ReviewExclusions(defaults)
         XCTAssertNil(invalid.rules)
@@ -324,7 +535,7 @@ final class ReviewBindingTests: XCTestCase {
         XCTAssertThrowsError(try session.resetExclusions(invalid, in: defaults))
         session.journalMessage = ""
         let saved = try session.resetExclusions(invalid, in: defaults)
-        XCTAssertEqual(saved.locations, [.npm])
+        XCTAssertEqual(saved.locations, [ScanLocation(rawValue: ".npm")!])
         XCTAssertEqual(saved.rules, [])
         XCTAssertEqual(saved, ReviewExclusions(defaults))
         XCTAssertThrowsError(try session.resetExclusions(invalid, in: defaults))
@@ -831,6 +1042,24 @@ final class PluginBindingTests: XCTestCase {
         let imported = PluginDraft(.draft(example: true))
         XCTAssertThrowsError(try imported.choose(second))
         XCTAssertNil(imported.app)
+    }
+
+    func testEditableJSONRetainsInvalidTextAndRejectsStaleBase() async throws {
+        let draft = PluginDraft(.draft(example: true))
+        let original = draft.document
+        try draft.switchJSON()
+        let valid = draft.json
+        draft.json = "{"
+        XCTAssertThrowsError(try draft.switchJSON())
+        XCTAssertTrue(draft.editingJSON)
+        XCTAssertEqual(draft.json, "{")
+        XCTAssertEqual(draft.document, original)
+        draft.json = valid.replacingOccurrences(of: "Paper Studio", with: "Custom Studio")
+        try draft.switchJSON()
+        XCTAssertEqual(draft.document.name, "Custom Studio")
+        let state = await PluginHost.store.load()
+        let stale = PluginDraft(original, replacing: original.id)
+        XCTAssertFalse(stale.current(in: state))
     }
 
     func testInvalidYAMLRemainsEditableWithoutChangingForm() throws {

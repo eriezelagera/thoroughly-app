@@ -9,20 +9,53 @@ final class PluginDraft {
     var document: PluginDocument { didSet { preview = nil } }
     var app: URL? { didSet { preview = nil } }
     let replacing: String?
+    let base: PluginStore.Revision?
+    var json = "" { didSet { preview = nil } }
+    private(set) var editingJSON = false
     let source: PluginDraftBuilder?
+    let clonedFrom: PluginStore.Item.Source?
     var preview: PluginPreview?
     var yaml = "" { didSet { preview = nil } }
     private(set) var advanced = false
     private var requiredBundleID: String?
 
     init(_ document: PluginDocument, app: URL? = nil, replacing: String? = nil,
-         source: PluginDraftBuilder? = nil) {
+         source: PluginDraftBuilder? = nil, clonedFrom: PluginStore.Item.Source? = nil,
+         base: PluginStore.Revision? = nil) {
+        self.base = base
+        self.clonedFrom = clonedFrom
         self.document = document
         self.app = app
         self.replacing = replacing
         self.source = source
         let id = document.application.bundleID
         requiredBundleID = id.isEmpty ? nil : id
+    }
+
+    func current(in state: PluginStore.State?) -> Bool {
+        guard let replacing else { return true }
+        guard let base else { return false }
+        return state?.items.first(where: { $0.id == replacing })?.active == base
+    }
+
+    func switchJSON() throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        let text = String(decoding: try encoder.encode(document), as: UTF8.self)
+        if editingJSON {
+            if !json.utf8.elementsEqual(text.utf8) {
+                let parsed = try PluginDocument.importing(Data(json.utf8))
+                guard parsed.id == document.id,
+                      replacing == nil || parsed.application.bundleID == document.application.bundleID
+                else { throw CocoaError(.fileReadCorruptFile) }
+                if parsed.application.bundleID != document.application.bundleID {
+                    app = nil
+                    requiredBundleID = parsed.application.bundleID
+                }
+                document = parsed
+            }
+        } else { json = text }
+        editingJSON.toggle()
     }
 
     func switchMode() throws {
@@ -64,7 +97,7 @@ struct PluginEditor: View {
                 .font(.title2.bold())
             Spacer()
             if draft.preview == nil && draft.source == nil {
-                if draft.replacing == nil && !draft.advanced {
+                if draft.replacing == nil && !draft.advanced && !draft.editingJSON {
                     Button("Use Example") {
                         var example = PluginDocument.draft(example: true)
                         example.application.bundleID = ""
@@ -73,13 +106,39 @@ struct PluginEditor: View {
                     }
                         .buttonStyle(.link)
                 }
-                Button("Form") { switchMode() }.disabled(!draft.advanced)
-                Button("YAML") { switchMode() }.disabled(draft.advanced)
+                Picker("Editor", selection: Binding(get: {
+                    draft.editingJSON ? 1 : draft.advanced ? 2 : 0
+                }, set: { target in
+                    do {
+                        if draft.editingJSON { try draft.switchJSON() }
+                        if draft.advanced { try draft.switchMode() }
+                        if target == 1 { try draft.switchJSON() }
+                        if target == 2 { try draft.switchMode() }
+                        manager.problem = nil
+                    } catch { manager.problem = pluginMessage(error) }
+                })) {
+                    Text("Form").tag(0)
+                    Text("JSON").tag(1)
+                    Text("YAML").tag(2)
+                }.pickerStyle(.segmented).labelsHidden().fixedSize()
             }
         }.padding()
         Divider()
+        if let source = draft.clonedFrom, draft.preview == nil {
+            if source == .builtin {
+                Text("Personal scan only. Rule descriptions were copied. Choose an app and enter its cache subfolders and file extensions. Native locations, commands and cleanup stay with the original.")
+                    .fixedSize(horizontal: false, vertical: true).padding(.horizontal)
+            } else {
+                Text("This personal copy starts without AI or a previous test. Customize it and test before saving.")
+                    .fixedSize(horizontal: false, vertical: true).padding(.horizontal)
+            }
+        }
         if let preview = draft.preview {
             RulePreview(preview: preview, document: draft.document)
+        } else if draft.editingJSON {
+            TextEditor(text: $draft.json).font(.body.monospaced()).accessibilityLabel("Plugin JSON")
+                .autocorrectionDisabled().padding()
+            Text("Return to Form to validate your JSON before testing.").foregroundStyle(.secondary)
         } else if draft.advanced {
             TextEditor(text: $draft.yaml).font(.body.monospaced()).accessibilityLabel("YAML template")
                 .autocorrectionDisabled()
@@ -93,6 +152,9 @@ struct PluginEditor: View {
             Text("Use the fixed keys and double quotes. Return to Form to validate the template.")
                 .foregroundStyle(.secondary).padding(.bottom)
         } else { form }
+        if !draft.current(in: manager.state) {
+            Text("The saved plugin changed. Copy any edits you want to keep and reopen the plugin.")
+        }
         Divider()
         HStack {
             Label("Scan only", systemImage: "shield").foregroundStyle(.secondary)
@@ -102,24 +164,20 @@ struct PluginEditor: View {
             if let preview = draft.preview {
                 Button("Back to Editor") { draft.preview = nil }
                 Button("Save Plugin") {
+                    guard draft.current(in: manager.state) else { return }
                     manager.change { store, _ in
                         try await store.save(draft.document, reviewed: preview, replacing: draft.replacing)
                     }
-                }.buttonStyle(.borderedProminent).disabled(!manager.writable)
-            } else if !draft.advanced {
+                }.buttonStyle(.borderedProminent).disabled(!manager.writable || !draft.current(in: manager.state))
+            } else if !draft.advanced && !draft.editingJSON {
                 Button("Test Rule") { test() }
-                    .buttonStyle(.borderedProminent).disabled(draft.app == nil || !manager.writable)
+                    .buttonStyle(.borderedProminent).disabled(draft.app == nil || !manager.writable || !draft.current(in: manager.state))
             }
         }.padding()
     }
 
-    private func switchMode() {
-        do { try draft.switchMode(); manager.problem = nil }
-        catch { manager.problem = pluginMessage(error) }
-    }
-
     private func test() {
-        guard let app = draft.app, let state = manager.state else { return }
+        guard let app = draft.app, let state = manager.state, draft.current(in: state), manager.writable else { return }
         let document = draft.document
         manager.busy = true
         manager.problem = nil
@@ -132,6 +190,9 @@ struct PluginEditor: View {
             } catch {
                 manager.problem = pluginMessage(error)
                 manager.state = await manager.store.load()
+                if let detail = manager.detail, manager.state?.items.contains(detail) != true {
+                    manager.detail = nil
+                }
                 if draft.source != nil && !(error is PluginIssue) { manager.draft = nil }
             }
         }

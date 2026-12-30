@@ -137,6 +137,7 @@ struct CatalogBrowse: View {
                         Image(systemName: "puzzlepiece.extension.fill").font(.title).foregroundStyle(.tint)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(verbatim: offer.value.document.name).font(.headline)
+                            PluginAppWarning(message: manager.appWarnings[offer.id])
                             Text(verbatim: offer.value.rationale).foregroundStyle(.secondary).lineLimit(2)
                         }
                         Spacer()
@@ -231,6 +232,7 @@ struct CatalogDetail: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text(verbatim: "Community · \(value.author) · \(value.source)")
                 Text(verbatim: value.rationale)
+                PluginAppWarning(message: manager.appWarnings[offer.id])
                 if let old {
                     Text("What changes in this version").font(.headline)
                     if old.document.rules != value.document.rules {

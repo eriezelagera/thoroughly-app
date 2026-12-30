@@ -179,7 +179,108 @@ public enum RecoveryFixture {
         return ScanSnapshot(request, .partial([.inventory]), entries: entries, findings: findings)
     }
 
+    /// Exercise the actual evidence projection with generated empty files and injected activity.
+    public static func managerScan(_ request: ScanRequest, using coordinator: ScanCoordinator,
+                                   activityKnown: Bool) async -> ScanSnapshot {
+        let policy = await plugins.load()
+        return await coordinator.scan(request) { invocation in
+            var pinned = invocation
+            pinned.pluginToken = policy.token
+            do {
+                let catalog = try BuiltinCatalog.reviewed(BuiltinCatalog.resource())
+                let rules = catalog.rules.filter { ["brew-downloads", "uv-packages"].contains($0.id) }
+                    .map { $0.resolve(home: pluginRoot, version: catalog.version) }
+                for rule in rules {
+                    let names = rule.packageManager == .homebrew
+                        ? [String(repeating: "a", count: 64) + "--tool.tar.gz"]
+                        : ["CACHEDIR.TAG", "wheels-v8/sample.whl"]
+                    for name in names {
+                        let url = rule.url.appendingPathComponent(name)
+                        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+                                                               withIntermediateDirectories: true)
+                        try Data().write(to: url, options: .atomic)
+                    }
+                }
+                let activity = activityKnown ? Activity(files: [], processes: ["uvx"]) : nil
+                return Review.inventory(pinned, activity: activity) { discovery in
+                    let base = RuleResolver(visible: rules, constraints: [])
+                    do {
+                        return try policy.applying(to: base, request: pinned, home: pluginRoot, discovery: discovery)
+                    } catch {
+                        discovery.record(.registry)
+                        return RuleResolver(visible: [], constraints: [])
+                    }
+                }
+            } catch { return ScanSnapshot(invocation, .failed(.unsafe)) }
+        }
+    }
+
+    public static func managerInventory(_ request: ScanRequest) -> ScanSnapshot {
+        guard let catalog = try? BuiltinCatalog.reviewed(BuiltinCatalog.resource()) else {
+            return ScanSnapshot(request, .failed(.catalog))
+        }
+        var entries = [Entry]()
+        var findings = [Finding]()
+        // The unhosted clipboard test uses the same private registry and token
+        // as the review model. The window-only example has no copy authority.
+        let example = args.contains("--manager-guides")
+        let root = example ? URL(fileURLWithPath: "/Example", isDirectory: true) : pluginRoot
+        let samples = [
+            "brew-downloads": [String(repeating: "a", count: 64) + "--tool.tar.gz"],
+            "uv-packages": ["CACHEDIR.TAG", "wheels-v8/sample.whl"],
+            "xcode-module": [".tombstone", "tombstone"]
+        ]
+        if !example {
+            do {
+                var pinned = request
+                let state = try plugins.withPolicy { state, _ in state }
+                pinned.pluginToken = state.token
+                var rules = [Rule]()
+                for item in catalog.rules {
+                    guard let names = samples[item.id] else { continue }
+                    let rule = item.resolve(home: root, version: catalog.version)
+                    rules.append(rule)
+                    for name in names {
+                        let file = rule.url.appending(path: name)
+                        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(),
+                                                                withIntermediateDirectories: true)
+                        try Data().write(to: file)
+                    }
+                }
+                return Review.inventory(pinned, activity: Activity(files: [], processes: [])) { discovery in
+                    do {
+                        return try state.applying(to: RuleResolver(visible: rules, constraints: []),
+                                                  request: pinned, home: root, discovery: discovery)
+                    } catch {
+                        discovery.record(.registry)
+                        return RuleResolver(visible: [], constraints: [])
+                    }
+                }
+            } catch { return ScanSnapshot(request, .failed(.unsafe)) }
+        }
+        for item in catalog.rules {
+            guard let names = samples[item.id] else { continue }
+            let rule = item.resolve(home: root, version: catalog.version)
+            var row = Entry(rule: rule, bytes: Int64(names.count * 4096), files: names.count, modified: nil,
+                            block: "Protected", fingerprint: Data(), chain: [])
+            row.accessState = .protected
+            // Model the complete, idle inventory for the window-only example.
+            // Empty identity, fingerprint and token cannot authorize publication.
+            row.permitsGuidance = rule.packageManager != nil
+            if item.id == "uv-packages" { row.subdirectories = [rule.id + "/wheels-v8"] }
+            entries.append(row)
+            for name in names {
+                let leaf = Leaf(id: .init(volume: 1, file: ino_t(findings.count + 1)),
+                                url: rule.url.appendingPathComponent(name), parents: [], fingerprint: "fixture", allocated: 4096)
+                findings.append(Finding(leaf: leaf, app: rule.app, category: rule.category,
+                                        impact: rule.note, status: row.status, matches: [rule]))
+            }
+        }
+        return ScanSnapshot(request, .complete, entries: entries, findings: findings)
+    }
+
     public static func inventory(_ request: ScanRequest, partial: Bool = false) -> ScanSnapshot {
+        if args.contains("--manager-guides") { return managerInventory(request) }
         if args.contains("--web-confidence") { return webInventory(request) }
         if args.contains("--combined") {
             guard request.mode == .combined, request.inspection == nil, request.dropped == nil else {
@@ -195,7 +296,7 @@ public enum RecoveryFixture {
         }
         if args.contains("--catalog") {
             guard let catalog = try? BuiltinCatalog.reviewed(BuiltinCatalog.resource()),
-                  let item = catalog.rules.first(where: { $0.adapter == .uv }) else {
+                  let item = catalog.rules.first(where: { $0.manager == .uv }) else {
                 return ScanSnapshot(request, .failed(.catalog))
             }
             let rule = item.resolve(home: URL(fileURLWithPath: "/Example", isDirectory: true), version: catalog.version)
@@ -340,7 +441,10 @@ extension RecoveryFixture {
            UUID(uuidString: String(pluginRoot.lastPathComponent.dropFirst(8))) != nil {
             return PluginStore(home: pluginRoot, discovery: agedFiles, client: try? fixtureCatalog())
         }
-        return PluginStore(home: pluginRoot, discovery: agedFiles)
+        return PluginStore(home: pluginRoot, discovery: agedFiles, guidanceRules: { budget, home in
+            RuleResolver.resolve(mode: .caches, discovery: budget, home: home,
+                                 tmp: home.appending(path: "tmp"), inventory: AppInventory())
+        }, guidanceActivity: { Activity(files: [], processes: []) })
     }()
 
     private static let paper = PaperStudio(root: pluginRoot)
@@ -445,4 +549,11 @@ extension RecoveryFixture {
             return assets[min(max(0, count - 1), 1)]
         }
     }
+}
+
+// Legacy regression fixtures identify the two original reviewed installations by
+// their supported action sets. No shipping code refers to fixture aliases.
+extension PackageManager {
+    public static var homebrew: Self { PackageInspection.Action.allCases.first { $0.manager.inspection?.actions.count == 1 }!.manager }
+    public static var uv: Self { PackageInspection.Action.allCases.first { $0.role == .preview }!.manager }
 }

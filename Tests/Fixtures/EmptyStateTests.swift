@@ -51,7 +51,7 @@ final class EmptyStateTests: XCTestCase {
         for dark in [false, true] {
             let suffix = dark ? "dark" : "light"
             let review = ReviewModel()
-            if dark { review.exclude(.gradle, enabled: true) }
+            if dark { review.exclude(ScanLocation(rawValue: ".gradle")!, enabled: true) }
             try await render(AppSettings(review: review, bundle: app), name: "Settings-" + suffix,
                              width: 520, height: 628, dark: dark, edgeBand: 78)
             let about = AboutThoroughly(bundle: app)
@@ -146,6 +146,47 @@ final class EmptyStateTests: XCTestCase {
         XCTAssertThrowsError(try draft.document.json())
     }
 
+    func testApplicationWarningsRefreshWithoutChangingPlugins() async throws {
+        let (app, store) = try RecoveryFixture.discoveryBinding()
+        let manager = PluginManager(ReviewModel(), store: store)
+        let initial = await store.load()
+        let document = PluginDocument.draft(example: true)
+        let preview = try await store.preview(document, app: app, in: initial)
+        let saved = try await store.save(document, reviewed: preview, replacing: nil)
+        await manager.reload()
+        await manager.refreshApplications()
+        XCTAssertNil(manager.appWarnings[document.id])
+        XCTAssertNotNil(manager.appWarnings["steam-cache"])
+        XCTAssertNil(manager.appWarnings["xcode-module"])
+        XCTAssertNil(manager.appWarnings["mobilebuildmcp-workspaces"])
+        XCTAssertNil(manager.appWarnings["brew-downloads"])
+        let moved = app.deletingLastPathComponent().appendingPathComponent("Moved.app")
+        try FileManager.default.moveItem(at: app, to: moved)
+        await manager.refreshApplications()
+        XCTAssertTrue(manager.appWarnings[document.id]?.contains("saved location") == true)
+        XCTAssertEqual(manager.state, saved)
+        try FileManager.default.moveItem(at: moved, to: app)
+        await manager.refreshApplications()
+        XCTAssertNil(manager.appWarnings[document.id])
+        let after = await store.load()
+        XCTAssertEqual(after, saved)
+    }
+
+    func testDownloadedOfferWarnsBeforeInstallation() async throws {
+        let store = try RecoveryFixture.catalogBinding()
+        let manager = PluginManager(ReviewModel(), store: store)
+        await manager.reload()
+        manager.allowChecks = true
+        manager.refresh()
+        await manager.refreshTask?.value
+        let offer = try XCTUnwrap(manager.state?.offers.first)
+        manager.endChecks()
+        await manager.refreshApplications()
+        XCTAssertNotNil(manager.appWarnings[offer.id])
+        XCTAssertFalse(manager.state?.items.contains { $0.id == offer.id } ?? true)
+        XCTAssertFalse(manager.checking)
+    }
+
     func testPluginLabelsRespectOriginAndInstalledVisibilityIsLocal() async throws {
         XCTAssertTrue(PluginListing.matchesRegistration("com.valvesoftware.Steam", requested: "com.valvesoftware.steam"))
         XCTAssertFalse(PluginListing.matchesRegistration("com.valvesoftware.steam.helper", requested: "com.valvesoftware.steam"))
@@ -165,6 +206,11 @@ final class EmptyStateTests: XCTestCase {
         XCTAssertEqual(PluginListing.label(steam.source, steam.bundledApplicationID), "Thoroughly")
         let registered = Set(state.items.compactMap(\.bundledApplicationID).filter { PluginHost.registered($0) })
         let list = PluginListing(installed: registered, results: [])
+        let mobile = try XCTUnwrap(state.items.first { $0.id == "mobilebuildmcp-workspaces" })
+        XCTAssertFalse(list.includes(mobile, showAll: false))
+        let workspace = PluginListing(installed: [], results: [("MobileBuildMCP", "MobileBuildMCP • Index.noindex")])
+        XCTAssertTrue(workspace.includes(mobile, showAll: false))
+        XCTAssertEqual(PluginListing.official(state, search: "MobileBuildMCP").first?.items.first?.id, mobile.id)
         XCTAssertTrue(list.includes(xcode, showAll: false))
         XCTAssertFalse(list.includes(steam, showAll: false))
         XCTAssertTrue(list.includes(steam, showAll: true))
@@ -190,9 +236,21 @@ final class EmptyStateTests: XCTestCase {
         await manager.reload()
         let initial = try XCTUnwrap(manager.state)
         let groups = PluginListing.official(initial, search: "")
-        XCTAssertEqual(groups.count, 10)
+        let owners = try initial.items.map { item -> String in
+            let document = try JSONSerialization.jsonObject(with: Data(item.configurationJSON().utf8))
+            return try XCTUnwrap((document as? [String: Any])?["id"] as? String)
+        }
+        XCTAssertEqual(groups.count, Set(owners).count)
         XCTAssertEqual(Set(groups.flatMap(\.items).map(\.id)), Set(initial.items.map(\.id)))
-        XCTAssertEqual(groups.filter { $0.appName == nil }.count, 6)
+        XCTAssertEqual(groups.filter { $0.appName == nil }.count,
+                       initial.items.filter { $0.bundledApplicationID == nil }.count)
+        for item in initial.items {
+            let json = try JSONSerialization.jsonObject(with: Data(item.configurationJSON().utf8))
+            guard (json as? [String: Any])?["operations"] != nil else { continue }
+            let detail = VStack(spacing: 0) { PluginDetail(item: item, manager: manager) }
+            try await render(detail, name: "Manager-" + item.id, width: 620, height: 640,
+                             dark: false, edgeBand: 60)
+        }
         let apps = groups.filter { ["Steam", "Codex", "Xcode"].contains($0.appName ?? "") }
         XCTAssertEqual(apps.compactMap(\.appName), ["Steam", "Codex", "Xcode"])
         XCTAssertEqual(apps.map(\.enabledCount), [2, 2, 3])
@@ -225,7 +283,8 @@ final class EmptyStateTests: XCTestCase {
         XCTAssertFalse(manager.busy)
         let saved = await store.load()
         XCTAssertEqual(manager.state, saved)
-        XCTAssertEqual(saved.items.filter { !$0.enabled }.map(\.id), [module.id])
+        let priorDisabled = Set(initial.items.filter { !$0.enabled }.map(\.id))
+        XCTAssertEqual(Set(saved.items.filter { !$0.enabled }.map(\.id)), priorDisabled.union([module.id]))
         XCTAssertEqual(saved.items.filter { $0.id != module.id }, initial.items.filter { $0.id != module.id })
         let updated = PluginListing.official(saved, search: "").filter { group in apps.contains { $0.id == group.id } }
         XCTAssertEqual(updated.map(\.enabledCount), [2, 2, 2])

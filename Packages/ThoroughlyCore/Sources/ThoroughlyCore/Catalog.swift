@@ -24,6 +24,14 @@ public struct Rule: Hashable, Sendable, Identifiable {
     let processes: [String]
     public let reviewOnly: Bool
     private(set) var isCoverageVeto = false
+    private(set) var isDormantManager = false
+
+    func disabledBoundary() -> Rule {
+        guard reviewOnly, packageManager?.additive == true else { return self }
+        var boundary = self
+        boundary.isDormantManager = true
+        return boundary
+    }
 
     static func incompleteLocation(_ url: URL, gap: Gap) -> Rule {
         var veto = Rule("Incomplete location", "Review", url, gap.rawValue, reviewOnly: true)
@@ -41,12 +49,14 @@ public struct Rule: Hashable, Sendable, Identifiable {
     private struct Presentation: Hashable, Sendable {
         let icon: AppIconHint?
         let chromium: ChromiumLayout?
+        let manager: PackageManager?
         static func == (_: Self, _: Self) -> Bool { true }
         func hash(into hasher: inout Hasher) {}
     }
     private let presentation: Presentation
     public var iconHint: AppIconHint? { presentation.icon }
     var chromiumLayout: ChromiumLayout? { presentation.chromium }
+    public var packageManager: PackageManager? { presentation.manager }
     var app: String {
         if unit == .observation { return title }
         if category == "Xcode" { return category }
@@ -59,14 +69,14 @@ public struct Rule: Hashable, Sendable, Identifiable {
          _ processes: [String] = [], reviewOnly: Bool = false, buildRoot: URL? = nil,
          finding: String? = nil, unit: UnitKind = .wholeFolder, payload: Payload = .cache,
          explanation: RuleExplanation? = nil, boundApplication: URL? = nil, iconBundleID: String? = nil,
-         chromiumLayout: ChromiumLayout? = nil) {
+         chromiumLayout: ChromiumLayout? = nil, packageManager: PackageManager? = nil) {
         self.title = title
         self.explanation = explanation ?? .native(title: title, category: category, finding: finding, unit: unit)
         self.unit = unit
         self.boundApplication = unit == .observation ? boundApplication : nil
         let installation = self.boundApplication
         presentation = Presentation(icon: iconBundleID.map { AppIconHint(bundleID: $0, installation: installation) },
-                                    chromium: chromiumLayout)
+                                    chromium: chromiumLayout, manager: packageManager)
         self.payload = payload
         self.category = category
         self.url = url
@@ -112,16 +122,18 @@ public enum Catalog {
         func children(_ url: URL) -> [String] { discovery.children(url).map(\.lastPathComponent) }
         guard discovery.exists(home, required: true) else { return [] }
         var rules: [Rule] = []
-        let fixed = catalog.rules.map { $0.resolve(home: home, version: catalog.version) }
+        let fixed = catalog.rules.filter { !$0.additive }.map { $0.resolve(home: home, version: catalog.version) }
         rules.append(contentsOf: fixed.prefix { $0.category == "Developer" && !$0.reviewOnly })
         let developers = rules.count
-        let gradle = home.appendingPathComponent(".gradle/caches")
-        for v in children(gradle) where v.range(of: #"^[0-9]+(\.[0-9]+){1,2}\z"#, options: .regularExpression) != nil {
-            for item in ["transforms", "generated-gradle-jars"] {
-                let url = gradle.appendingPathComponent(v).appendingPathComponent(item)
-                rules.append(Rule("Gradle \(v) • \(item)", "Developer", url,
-                                  "Generated Gradle files. The next build may take longer.",
-                                  BuiltinCatalog.Adapter.gradle.policy.1))
+        for definition in catalog.rules {
+            guard let family = definition.package?.versioned, let package = definition.package else { continue }
+            let root = definition.resolve(home: home, version: catalog.version).url.deletingLastPathComponent()
+            let title = definition.label.components(separatedBy: " ").first ?? definition.label
+            for v in children(root) where v.range(of: #"^[0-9]+(\.[0-9]+){1,2}\z"#, options: .regularExpression) != nil {
+                for item in family.children {
+                    let url = root.appendingPathComponent(v + "/" + item)
+                    rules.append(Rule("\(title) \(v) • \(item)", "Developer", url, family.note, package.processes))
+                }
             }
         }
         rules.append(contentsOf: fixed.dropFirst(developers).prefix { $0.category != "Xcode" })
@@ -138,23 +150,51 @@ public enum Catalog {
                 return false
             }
         }
-        let workspaces = home.appendingPathComponent("Library/Developer/MobileBuildMCP/workspaces")
-        for root in discovery.children(workspaces, workspaceOwner: getuid()) where root.lastPathComponent.contains("-") {
-            guard reserveWorkspace() else { break }
+        let workspace = catalog.workspace
+        let workspaces = workspace.components.reduce(home) { $0.appending(component: $1, directoryHint: .isDirectory) }
+        let (category, processes, payload) = workspace.adapter.policy
+        func inspectWorkspace(_ root: URL, derivedRoot: Bool = false) {
+            guard reserveWorkspace() else { return }
             // A workspace name is a discovery hint only. Keep invalid layouts
             // as constraints so a cache link cannot hide a second owner.
             let name = root.lastPathComponent
             let verified = root.hasDirectoryPath && !root.path.lowercased().contains("repeatreset") &&
-                name.range(of: #"^[A-Za-z0-9][A-Za-z0-9._-]*-[A-Za-z0-9]+\z"#, options: .regularExpression) != nil &&
+                (derivedRoot || name.range(of: #"^[A-Za-z0-9][A-Za-z0-9._-]*-[A-Za-z0-9]+\z"#, options: .regularExpression) != nil) &&
                 discovery.workspaceMarker(root.appendingPathComponent("info.plist"), directory: false) &&
                 discovery.workspaceMarker(root.appendingPathComponent("Build"), directory: true)
             for folder in folders {
                 let cache = root.appending(component: folder, directoryHint: .isDirectory)
                 guard verified else { discovery.veto(cache); continue }
-                rules.append(Rule(folder, "Xcode", cache,
-                    "\(name) • Workspace cache for review only. Project ownership is unverified.",
-                    ["xcodebuild", "swift-frontend", "xctest", "xcbuildservice"], reviewOnly: true,
-                    buildRoot: root, payload: .compiler, iconBundleID: "com.apple.dt.Xcode"))
+                rules.append(Rule("\(workspace.label) • \(folder)", category, cache, workspace.note, processes,
+                                  reviewOnly: true, buildRoot: root, payload: payload,
+                                  explanation: workspace.explanation(version: catalog.version)))
+            }
+        }
+
+        // Retain direct legacy roots. Current MobileBuildMCP uses DerivedData itself
+        // or one project-specific child. Never follow a configured external location.
+        for root in discovery.children(workspaces, workspaceOwner: getuid()) where root.lastPathComponent.contains("-") {
+            if Task.isCancelled || discovery.gaps.contains(.budget) { break }
+            inspectWorkspace(root)
+            guard root.lastPathComponent.wholeMatch(of: /[A-Za-z0-9_][A-Za-z0-9._-]{0,63}-[a-f0-9]{12}/) != nil
+            else { continue }
+            // The project names below a linked or unreadable branch are unknown.
+            // A veto for the parent alone cannot cover their outbound cache links.
+            guard root.hasDirectoryPath, discovery.workspaceMarker(root, directory: true) else {
+                discovery.loseAliasCoverage(.unsafe)
+                continue
+            }
+            let derived = root.appending(component: "DerivedData", directoryHint: .isDirectory)
+            guard discovery.workspaceMarker(derived, directory: true, tracksAliases: true) else {
+                discovery.veto(derived)
+                continue
+            }
+            inspectWorkspace(derived, derivedRoot: true)
+            for project in discovery.children(derived, workspaceOwner: getuid()) {
+                if Task.isCancelled || discovery.gaps.contains(.budget) { break }
+                guard project.lastPathComponent.wholeMatch(of: /[A-Za-z0-9][A-Za-z0-9._-]*-[a-f0-9]{12}/) != nil
+                else { continue }
+                inspectWorkspace(project)
             }
         }
 
@@ -180,6 +220,9 @@ public enum Catalog {
             }
         }
         rules.append(contentsOf: fixed.filter { $0.category == "Xcode" })
+        // Extensions come after the immutable legacy sequence. Include them in
+        // the conflict index even when the registry hides them from inventory.
+        rules += catalog.rules.filter(\.additive).map { $0.resolve(home: home, version: catalog.version) }
         return rules
     }
 
@@ -206,9 +249,10 @@ public extension Rule {
         case "com.valvesoftware.steam": return "Steam"
         case "com.openai.codex": return "Codex"
         case "com.jetbrains.air": return "JetBrains Air"
-        case "com.jetbrains.intellij", "com.jetbrains.intellij.ce", "com.google.android.studio":
-            return "Gradle"
-        default: return nil
+        default:
+            let rules = try? BuiltinCatalog.reviewed(BuiltinCatalog.resource()).rules
+            return rules?.first { $0.package?.versioned?.applications.contains(identifier.lowercased()) == true }?
+                .label.components(separatedBy: " ").first
         }
     }
 }

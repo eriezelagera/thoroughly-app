@@ -3,6 +3,31 @@ import Testing
 @testable import ThoroughlyCore
 
 struct RuleResolverTests {
+    @Test func savedApplicationWarningsDoNotFollowLinksOrGuessFromMissingMetadata() throws {
+        try sample { sandbox, app, _, _ in
+            let fm = FileManager.default
+            let revision = PluginStore.Revision(try paper(), app: app)
+            let item = PluginStore.Item(source: .personal, id: "personal.paperstudio", enabled: false, active: revision)
+            #expect(item.applicationIssue == nil)
+            let moved = sandbox.root.appendingPathComponent("Moved.app")
+            try fm.moveItem(at: app, to: moved)
+            #expect(item.applicationIssue == .missing)
+            try fm.createSymbolicLink(at: app, withDestinationURL: moved)
+            #expect(item.applicationIssue == .unverified)
+            try fm.removeItem(at: app)
+            try fm.moveItem(at: moved, to: app)
+            let info = app.appendingPathComponent("Contents/Info.plist")
+            try fm.removeItem(at: info)
+            #expect(item.applicationIssue == .unverified)
+            let other = ["CFBundlePackageType": "APPL", "CFBundleIdentifier": "com.example.other"]
+            try PropertyListSerialization.data(fromPropertyList: other, format: .binary, options: 0).write(to: info)
+            #expect(item.applicationIssue == .changed)
+            try fm.setAttributes([.posixPermissions: 0o000], ofItemAtPath: app.path)
+            defer { try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: app.path) }
+            #expect(item.applicationIssue == .denied)
+        }
+    }
+
     private func sample(_ test: (Sandbox, URL, URL, Date) throws -> Void) throws {
         try Sandbox().run { s in
             let fm = FileManager.default

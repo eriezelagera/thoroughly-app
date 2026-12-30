@@ -6,7 +6,8 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [.library(name: "ThoroughlyCore", targets: ["ThoroughlyCore"])],
     targets: [
-        .target(name: "ThoroughlyCore", resources: [.copy("Plugins/builtin")]),
+        .target(name: "CatalogAnchor", exclude: ["approval.json", "exclusions.json"]),
+        .target(name: "ThoroughlyCore", dependencies: ["CatalogAnchor"], resources: [.copy("Plugins/builtin")]),
         .executableTarget(name: "ValidateContribution", dependencies: ["ThoroughlyCore"]),
         .testTarget(name: "ThoroughlyCoreTests", dependencies: ["ThoroughlyCore"])
     ]

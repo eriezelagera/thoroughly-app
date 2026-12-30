@@ -33,13 +33,24 @@ final class FoundationTests: XCTestCase {
         let bytes = try Data(contentsOf: base.appending(path:
             "ThoroughlyCore_ThoroughlyCore.bundle/Contents/Resources/builtin/catalog.json"))
         let catalog = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
-        XCTAssertEqual(Set(catalog.keys), ["schemaVersion", "version", "rules"])
-        XCTAssertEqual(catalog["schemaVersion"] as? Int, 1)
-        let rules = try XCTUnwrap(catalog["rules"] as? [[String: Any]])
-        XCTAssertEqual(rules.count, 17)
-        for rule in rules {
-            XCTAssertEqual(Set(rule.keys), ["id", "adapter", "components", "label", "note", "purpose", "impact"])
+        XCTAssertEqual(Set(catalog.keys), ["schemaVersion", "version", "plugins", "approvals"])
+        XCTAssertEqual(catalog["schemaVersion"] as? Int, 3)
+        let plugins = try XCTUnwrap(catalog["plugins"] as? [[String: Any]])
+        let approvals = try XCTUnwrap(catalog["approvals"] as? [[String: Any]])
+        XCTAssertGreaterThanOrEqual(plugins.count, 11)
+        XCTAssertEqual(approvals.compactMap { $0["id"] as? String }, plugins.compactMap { $0["id"] as? String })
+        XCTAssertEqual(approvals.filter { $0["inspection"] != nil }.count, 2)
+        var ids = Set<String>()
+        for plugin in plugins {
+            XCTAssertEqual(plugin["schemaVersion"] as? Int, 3)
+            let rules = try XCTUnwrap(plugin["rules"] as? [String: [String: Any]])
+            for (id, rule) in rules {
+                XCTAssertTrue(ids.insert(id).inserted)
+                XCTAssertEqual(Set(rule.keys), ["name", "discovery", "validation", "preview", "cleanup", "note", "purpose", "impact"])
+            }
         }
+        XCTAssertEqual(ids.count, 18 + plugins.count - 11)
+        XCTAssertTrue(ids.contains("mobilebuildmcp-workspaces"))
         XCTAssertTrue(Catalog.available)
         XCTAssertEqual(Catalog.examples.map(\.title), ["Steam", "Codex"])
         XCTAssertEqual(Catalog.examples.map(\.relativePath),

@@ -45,7 +45,39 @@ final class Discovery {
     private var remaining: Int
     let permits: (URL) -> Bool
 
-    init(limit: Int = 100_000, permits: @escaping (URL) -> Bool = { _ in true }) {
+    // In-memory only. Bind both present and absent discovery inputs over
+    // the actor handoff. A new child changes the enumerated directory stamp.
+    enum Input: Sendable {
+        case location(URL, PathSafety.Identity?)
+        case alias(URL, String)
+
+        func verify() throws {
+            switch self {
+            case let .location(url, expected):
+                var info = stat()
+                if lstat(url.path, &info) != 0 {
+                    guard expected == nil, errno == ENOENT else { throw Check.changed }
+                    return
+                }
+                guard PathSafety.Identity(info, target: true) == expected, PathSafety.canonical(url)
+                else { throw Check.changed }
+            case let .alias(url, expected):
+                guard let raw = realpath(url.path, nil) else { throw Check.changed }
+                defer { free(raw) }
+                guard let path = String(validatingCString: raw), path.utf8.elementsEqual(expected.utf8)
+                else { throw Check.changed }
+            }
+        }
+    }
+
+    private(set) var inputs = [Input]()
+    private let trackInputs: Bool
+    private let deadline: ContinuousClock.Instant?
+
+    init(limit: Int = 100_000, deadline: ContinuousClock.Instant? = nil, trackInputs: Bool = false,
+         permits: @escaping (URL) -> Bool = { _ in true }) {
+        self.trackInputs = trackInputs
+        self.deadline = deadline
         remaining = limit
         self.permits = permits
     }
@@ -68,8 +100,13 @@ final class Discovery {
 
     var exhausted: Bool { remaining <= 0 }
 
-    func consume() throws {
+    func checkDeadline() throws {
         try Task.checkCancellation()
+        if let deadline, ContinuousClock.now >= deadline { throw Gap.budget }
+    }
+
+    func consume() throws {
+        try checkDeadline()
         guard !exhausted else { throw Gap.budget }
         remaining -= 1
     }
@@ -80,10 +117,14 @@ final class Discovery {
         guard permits(url) else { throw Gap.denied }
         var s = stat()
         guard lstat(url.path, &s) == 0 else {
-            if !required && errno == ENOENT { return false }
+            if !required && errno == ENOENT {
+                if trackInputs { inputs.append(.location(url, nil)) }
+                return false
+            }
             throw Gap.current
         }
         guard s.st_mode & S_IFMT != S_IFLNK, PathSafety.canonical(url) else { throw Gap.unsafe }
+        if trackInputs { inputs.append(.location(url, PathSafety.Identity(s, target: true))) }
         return true
     }
 
@@ -101,7 +142,7 @@ final class Discovery {
     }
 
     /// A workspace marker must be a current, readable object of the expected kind.
-    func workspaceMarker(_ url: URL, directory: Bool) -> Bool {
+    func workspaceMarker(_ url: URL, directory: Bool, tracksAliases: Bool = false) -> Bool {
         do {
             guard try check(url, required: false) else { return false }
             try consume()
@@ -114,7 +155,8 @@ final class Discovery {
             }
             return true
         } catch {
-            record(error as? Gap ?? .unsafe)
+            let gap = error as? Gap ?? .unsafe
+            if tracksAliases { loseAliasCoverage(gap) } else { record(gap) }
             return false
         }
     }
@@ -152,6 +194,7 @@ final class Discovery {
                     }
                     defer { free(target) }
                     guard let path = String(validatingCString: target) else { throw Gap.unsafe }
+                    if trackInputs { inputs.append(.alias(alias, path)) }
                     vetoes.append(Rule("Linked location", "Protected", URL(fileURLWithPath: path, isDirectory: false),
                                        "Linked cache", reviewOnly: true))
                     return nil

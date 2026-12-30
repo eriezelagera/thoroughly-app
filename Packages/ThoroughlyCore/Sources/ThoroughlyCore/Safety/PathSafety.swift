@@ -33,13 +33,35 @@ struct PathSafety {
     private(set) var subdirectories = [String]()
     private(set) var newest = Date.distantPast
     private(set) var restricted = false
+    // A shared file is never evidence for manager maintenance, even when
+    // the host can still show a conservative read-only inventory.
+    private(set) var unsafeForGuidance = false
     private var digest = SHA256()
     var fingerprint: Data { Data(digest.finalize()) }
 
     /// Reopen every component without following links. An ancestor's siblings can change
     /// during a batch, so only the approved subtree includes timestamps in its digest.
-    static func withTarget<T>(_ url: URL, regular: Bool = false,
+    static func withTarget<T>(_ url: URL, regular: Bool = false, strictAncestors: Bool = false,
+                              watchComponent: ((Int32) throws -> Void)? = nil,
                               _ body: (Int32, [Identity]) throws -> T) throws -> T {
+        try walk(url, regular: regular, strictAncestors: strictAncestors, source: nil, watchComponent: watchComponent, body)
+    }
+
+    /// Only a read-only input to a separately verified private clone. Never
+    /// pass this exception to a scan, a launch path or a move.
+    struct SharedInputDirectory: Equatable, Sendable {
+        let url: URL
+        let group: gid_t
+    }
+
+    static func withInstallationInput<T>(_ url: URL, regular: Bool, directory: SharedInputDirectory?,
+                                 _ body: (Int32, [Identity]) throws -> T) throws -> T {
+        try walk(url, regular: regular, strictAncestors: true, source: directory, body)
+    }
+
+    private static func walk<T>(_ url: URL, regular: Bool, strictAncestors: Bool, source: SharedInputDirectory?,
+                                watchComponent: ((Int32) throws -> Void)? = nil,
+                                _ body: (Int32, [Identity]) throws -> T) throws -> T {
         let parts = url.path.split(separator: "/", omittingEmptySubsequences: false)
         guard url.isFileURL, parts.first == "", parts.count > 2, getuid() == geteuid(), getuid() != 0
         else { throw Check.unsafe }
@@ -54,11 +76,23 @@ struct PathSafety {
             close(fd)
             fd = child.fd
             let id = Identity(child.info, target: last)
+            if let watchComponent {
+                try watchComponent(fd)
+                var current = stat()
+                guard fstat(fd, &current) == 0, Identity(current, target: last) == id else { throw Check.changed }
+            }
             if last || chain.last?.owner == getuid() {
                 guard id.owner == getuid(), chain.last?.device == id.device else { throw Check.unsafe }
             } else if id.owner != 0 && id.owner != getuid() { throw Check.unsafe }
-            if id.owner == getuid() && id.mode & 0o022 != 0 { throw Check.unsafe }
-            if id.owner == getuid() { try rejectSharedAccess(fd) }
+            if strictAncestors || id.owner == getuid() {
+                if id.mode & 0o022 != 0 {
+                    guard let source, id.owner == getuid(), child.info.st_gid == source.group,
+                          id.mode & S_IFMT == S_IFDIR, id.mode & 0o7777 == 0o775,
+                          source.url.path.utf8.elementsEqual(parts.prefix(i + 1).joined(separator: "/").utf8)
+                    else { throw Check.unsafe }
+                }
+                try rejectSharedAccess(fd)
+            }
             chain.append(id)
         }
         var path = [CChar](repeating: 0, count: Int(MAXPATHLEN))
@@ -82,21 +116,44 @@ struct PathSafety {
         return (fd, after)
     }
 
+    /// A reader without this declaration can forget its boundary only if
+    /// the path is absent or consists entirely of ordinary local directories.
+    static func plainOrAbsent(home: URL, components: [String]) -> Bool {
+        func inspect(_ parent: Int32, _ parts: ArraySlice<String>, _ device: dev_t) throws -> Bool {
+            guard let name = parts.first else { return true }
+            var info = stat()
+            guard fstatat(parent, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { return errno == ENOENT }
+            let child = try openChild(parent, name, allowFile: false)
+            defer { close(child.fd) }
+            try validate(child.info, device: device)
+            return try inspect(child.fd, parts.dropFirst(), device)
+        }
+        return (try? withTarget(home) { fd, chain in
+            guard let identity = chain.last else { return false }
+            return try inspect(fd, components[...], identity.device)
+        }) == true
+    }
+
     private let payload: Rule.Payload
     private let budget: Discovery
     private let capture: (Leaf) -> Void
     private var ancestors = [Identity]()
 
-    init(_ rule: Rule, budget: Discovery = Discovery(), capture: @escaping (Leaf) -> Void = { _ in }) throws {
+    init(_ rule: Rule, budget: Discovery = Discovery(), watch: GuidanceWatch? = nil,
+         capture: @escaping (Leaf) -> Void = { _ in }) throws {
         payload = rule.payload
         self.budget = budget
         self.capture = capture
         try budget.consume()
-        try Self.withTarget(rule.url, regular: rule.reviewOnly || rule.unit == .independentFile) { fd, ids in
+        let component: ((Int32) throws -> Void)? = watch.map { monitor in
+            { fd in try monitor.add(fd, allowMembershipChanges: true) }
+        }
+        try Self.withTarget(rule.url, regular: rule.reviewOnly || rule.unit == .independentFile,
+                            watchComponent: component) { fd, ids in
             if rule.unit != .wholeFolder, ids.last.map({ $0.mode & S_IFMT }) != S_IFREG { throw Check.unsafe }
             chain = ids
             ancestors = Array(ids.dropLast())
-            try visit(fd, rule.url, depth: 0)
+            try visit(fd, rule.url, depth: 0, watch: watch)
         }
     }
 
@@ -204,7 +261,9 @@ struct PathSafety {
              "receipt", "diagnostic", "logs", "logfile", "token", "privatekey"].contains(where: compact.contains)
     }
 
-    private mutating func visit(_ fd: Int32, _ url: URL, depth: Int) throws {
+    private mutating func visit(_ fd: Int32, _ url: URL, depth: Int,
+                                watch: GuidanceWatch?) throws {
+        try watch?.add(fd)
         var s = stat()
         guard depth < 32 else { throw Gap.budget }
         guard fstat(fd, &s) == 0, let target = chain.last else { throw Check.unsafe }
@@ -214,7 +273,8 @@ struct PathSafety {
         let directory = s.st_mode & S_IFMT == S_IFDIR
         let flags = try url.resourceValues(forKeys: [.isPackageKey, .isAliasFileKey])
         guard flags.isPackage == false, flags.isAliasFile == false else { throw Check.unsafe }
-        if Self.protectedComponent(url) || (depth > 0 && directory && !recognizedDirectory(url)) {
+        if Self.protectedComponent(url) { unsafeForGuidance = true }
+        if unsafeForGuidance || (depth > 0 && directory && !recognizedDirectory(url)) {
             restricted = true
         }
         let time = s.st_mtimespec
@@ -225,14 +285,15 @@ struct PathSafety {
             ancestors.append(Identity(s))
             defer { ancestors.removeLast() }
             for name in try Self.children(fd, budget: budget) {
-                try Task.checkCancellation()
+                try budget.checkDeadline()
                 let child = try Self.openChild(fd, name, allowFile: true)
                 defer { close(child.fd) }
                 let item = url.appendingPathComponent(name, isDirectory: false)
                 guard item.lastPathComponent.utf8.elementsEqual(name.utf8) else { throw Check.unsafe }
-                try visit(child.fd, item, depth: depth + 1)
+                try visit(child.fd, item, depth: depth + 1, watch: watch)
             }
         } else {
+            if s.st_nlink != 1 { unsafeForGuidance = true }
             if s.st_nlink != 1 || !recognized(url) { restricted = true }
             capture(Leaf(id: .init(volume: s.st_dev, file: s.st_ino), url: url,
                          parents: ancestors, fingerprint: Self.stamp(s), allocated: s.st_blocks * 512))

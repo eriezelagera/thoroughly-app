@@ -5,6 +5,40 @@ import ThoroughlyCore
 @MainActor @Observable
 final class PluginManager {
     var state: PluginStore.State?
+    private(set) var installedApps = Set<String>()
+    private(set) var appWarnings = [String: String]()
+    private var applicationCheck = UUID()
+
+    /// Registration is a hint for unbound apps. A saved installation always takes precedence.
+    func refreshApplications() async {
+        let check = UUID()
+        applicationCheck = check
+        appWarnings = [:]
+        guard let state else { installedApps = []; return }
+        var unbound = [String: String]()
+        for item in state.items where item.source == .builtin {
+            unbound[item.id] = item.bundledApplicationID
+        }
+        let installed = Set(state.items.map(\.id))
+        for offer in state.offers where !installed.contains(offer.id) {
+            unbound[offer.id] = offer.value.document.application.bundleID
+        }
+        let registered = Set(unbound.values).filter { PluginHost.registered($0) }
+        let issues = await store.applicationIssues(in: state)
+        guard !Task.isCancelled, check == applicationCheck, self.state == state else { return }
+        installedApps = registered
+        appWarnings = issues.mapValues { issue in
+            switch issue {
+            case .missing: String(localized: "App not found at the saved location. It may have moved or been uninstalled.")
+            case .denied: String(localized: "Thoroughly can’t read the linked app.")
+            case .changed: String(localized: "A different app is at the saved location.")
+            case .unverified: String(localized: "Thoroughly couldn’t verify the linked app.")
+            }
+        }
+        for (id, bundle) in unbound where !registered.contains(bundle) {
+            appWarnings[id] = String(localized: "macOS couldn’t find this app. It may not be installed.")
+        }
+    }
     // Window-local so visiting a rule's detail keeps the application open.
     var expandedApps = Set<String>()
     var draft: PluginDraft?
@@ -77,23 +111,33 @@ final class PluginManager {
         change { try await $0.setEnabled(enabled, bundledGroup: group.items, in: $1) }
     }
 
+    func clone(_ item: PluginStore.Item) {
+        guard writable, let state, draft == nil else { return }
+        do {
+            let copy = try item.personalDraft(in: state)
+            draft = PluginDraft(copy, app: item.active?.app, clonedFrom: item.source)
+            detail = nil
+            problem = nil
+        } catch { problem = pluginMessage(error) }
+    }
+
+    func showInfo(_ item: PluginStore.Item) {
+        guard state?.items.contains(item) == true else { return }
+        if item.source == .personal { open(item) }
+        detail = item
+    }
+
     func open(_ item: PluginStore.Item?, previous: Bool = false) {
         do {
-            guard let item, let revision = previous ? item.previous : item.active else { return }
-            if let value = item.contribution {
-                var copy = value.document
-                copy.id = PluginDocument.draft().id
-                copy.version = "1.0.0"
-                draft = PluginDraft(copy, app: revision.app, replacing: nil)
-                detail = nil
-                return
-            }
+            guard let item else { return }
+            if item.source == .community { clone(item); return }
+            guard item.source == .personal, let revision = previous ? item.previous : item.active else { return }
             var document = try PluginDocument.importing(revision.bytes)
             let version = item.details?.version.components(separatedBy: ".") ?? []
             if version.count == 3, let patch = Int(version[2]), patch < 999999999 {
                 document.version = version[0] + "." + version[1] + "." + String(patch + 1)
             }
-            draft = PluginDraft(document, app: revision.app, replacing: item.id)
+            draft = PluginDraft(document, app: revision.app, replacing: item.id, base: item.active)
             detail = nil
         } catch { problem = pluginMessage(error) }
     }
@@ -150,6 +194,7 @@ struct PluginListing {
                 targets.insert(owner == "jetbrains air" ? "com.jetbrains.air" : owner)
             } else {
                 titles.insert(rule.title)
+                if rule.category == "MobileBuildMCP" { titles.insert(rule.category) }
             }
         }
     }
@@ -219,6 +264,20 @@ struct PluginFeedback: View {
     }
 }
 
+struct PluginAppWarning: View {
+    let message: String?
+
+    var body: some View {
+        if let message {
+            Label {
+                Text(verbatim: message).fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            }.font(.callout).accessibilityElement(children: .combine)
+        }
+    }
+}
+
 struct PluginWindow: View {
     @State private var discovery: DiscoveryDraft?
     @State private var manager: PluginManager
@@ -226,7 +285,11 @@ struct PluginWindow: View {
     @State private var browseSearch = ""
     @State private var browsing = false
     @State private var showAll = false
-    @State private var installedApps = Set<String>()
+    private struct ApplicationCheck: Equatable {
+        let state: PluginStore.State?
+        let activity: ControlActiveState
+        let detail: String?
+    }
     @Environment(\.controlActiveState) private var activity
 
     init(review: ReviewModel) {
@@ -268,7 +331,6 @@ struct PluginWindow: View {
         }
         .onDisappear { manager.endChecks(); manager.dismissOffer() }
         .onChange(of: manager.state?.items.map(\.id), initial: true) { previous, _ in
-            refreshApplications()
             // Keep the originating tab and query until a new personal plugin actually exists.
             if let previous, manager.state?.items.contains(where: {
                 $0.source == .personal && !previous.contains($0.id)
@@ -277,7 +339,10 @@ struct PluginWindow: View {
                 browsing = false
             }
         }
-        .onChange(of: activity) { if activity != .inactive { refreshApplications() } }
+        .task(id: ApplicationCheck(state: manager.state, activity: activity,
+                                   detail: manager.detail?.id ?? manager.offer?.id)) {
+            await manager.refreshApplications()
+        }
         .task(id: manager.review.pluginGeneration) { await manager.reload() }
     }
 
@@ -288,14 +353,9 @@ struct PluginWindow: View {
         }
     }
 
-    private func refreshApplications() {
-        let ids = Set(manager.state?.items.compactMap(\.bundledApplicationID) ?? [])
-        installedApps = Set(ids.filter { PluginHost.registered($0) })
-    }
-
     private func installed(_ state: PluginStore.State) -> some View {
         let results = manager.review.selection?.snapshot.entries.map { ($0.rule.category, $0.rule.title) } ?? []
-        let listing = PluginListing(installed: installedApps, results: results)
+        let listing = PluginListing(installed: manager.installedApps, results: results)
         // Keep all sibling controls available when one rule has findings or was disabled.
         let relevant = PluginGroup.make(state.items).filter { group in
             group.items.contains { listing.includes($0, showAll: showAll) }
@@ -406,7 +466,7 @@ struct PluginGroupRow: View {
                                 controls(child, info)
                             }.padding(.vertical, 7)
                             .contentShape(Rectangle())
-                            .contextMenu { Button("Get Info") { manager.detail = child } }
+                            .contextMenu { Button("Get Info") { manager.showInfo(child) } }
                         }
                     }
                 } label: {
@@ -417,6 +477,7 @@ struct PluginGroupRow: View {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(verbatim: name).font(.headline)
                                     metadata(item, count: group.items.count)
+                                    PluginAppWarning(message: manager.appWarnings[item.id])
                                 }
                                 Spacer()
                                 status.font(.callout).foregroundStyle(.secondary)
@@ -425,6 +486,7 @@ struct PluginGroupRow: View {
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("plugins.group." + group.id)
                         .accessibilityLabel(Text("\(name), \(status)"))
+                        .accessibilityHint(Text(verbatim: manager.appWarnings[item.id] ?? ""))
                         .accessibilityValue(disclosure.wrappedValue ? Text("Expanded") : Text("Collapsed"))
                         if browsing && group.items.count > 1 {
                             Toggle("All rules for \(name)", isOn: Binding(
@@ -468,6 +530,7 @@ struct PluginGroupRow: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(verbatim: details.title).font(.headline).lineLimit(2)
                         metadata(item, count: details.rules.count)
+                        PluginAppWarning(message: manager.appWarnings[item.id])
                     }
                     Spacer()
                     if manager.state?.revoked(item.id) == true {
@@ -478,7 +541,7 @@ struct PluginGroupRow: View {
                     controls(item, details)
                 }.padding(.vertical, 9)
                 .contentShape(Rectangle())
-                .contextMenu { Button("Get Info") { manager.detail = item } }
+                .contextMenu { Button("Get Info") { manager.showInfo(item) } }
             }
         }
     }
@@ -528,7 +591,7 @@ struct PluginGroupRow: View {
                 .accessibilityLabel(item.enabled ? "Disable \(details.title)" : "Enable \(details.title)")
                 .help(item.enabled ? "Disable plugin" : "Enable plugin")
         }
-        Button { manager.detail = item } label: { Image(systemName: "info.circle") }
+        Button { manager.showInfo(item) } label: { Image(systemName: "info.circle") }
             .accessibilityLabel("Details for \(details.title)").buttonStyle(.borderless)
             .accessibilityIdentifier("plugins.details." + item.id)
             .help("View details")
