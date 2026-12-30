@@ -10,12 +10,15 @@ on:
       - '.github/workflows/ci.yml'
       - 'Build.command'
       - 'Config/**'
+      - '!Config/**/*.[mM][dD]'
       - 'Thoroughly.xcodeproj/**'
+      - '!Thoroughly.xcodeproj/**/*.[mM][dD]'
+      # Xcode copies Markdown anywhere in the synchronized app target.
       - 'Thoroughly/**'
       - 'Packages/ThoroughlyCore/**'
-      # Markdown under Sources can be a bundled resource.
-      - '!Packages/ThoroughlyCore/*.md'
-      - '!Packages/ThoroughlyCore/docs/**/*.md'
+      - '!Packages/ThoroughlyCore/**/*.[mM][dD]'
+      # SwiftPM copies this entire directory, including Markdown.
+      - 'Packages/ThoroughlyCore/Sources/ThoroughlyCore/Plugins/builtin/**'
       - 'Plugins/**/*.json'
 
 permissions:
@@ -42,14 +45,16 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          # Mirror push.paths. Only a verified empty diff can skip the build.
+          # Mirror push.paths. Git exclusions win, so check the copied resources separately.
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git rev-parse HEAD^1)" = "$BASE_SHA"
-          if git --glob-pathspecs diff --quiet --no-renames "$BASE_SHA" "$GITHUB_SHA" -- \
+          diff=(git --glob-pathspecs diff --quiet --no-renames "$BASE_SHA" "$GITHUB_SHA" --)
+          if "${diff[@]}" \
             '**/.gitattributes' .github/workflows/ci.yml Build.command 'Config/**' 'Thoroughly.xcodeproj/**' \
-            'Thoroughly/**' 'Packages/ThoroughlyCore/**' \
-            ':(exclude)Packages/ThoroughlyCore/*.md' ':(exclude)Packages/ThoroughlyCore/docs/**/*.md' \
-            'Plugins/**/*.json'; then
+            'Thoroughly/**' 'Packages/ThoroughlyCore/**' 'Plugins/**/*.json' \
+            ':(exclude)Config/**/*.[mM][dD]' ':(exclude)Thoroughly.xcodeproj/**/*.[mM][dD]' \
+            ':(exclude)Packages/ThoroughlyCore/**/*.[mM][dD]' &&
+            "${diff[@]}" 'Packages/ThoroughlyCore/Sources/ThoroughlyCore/Plugins/builtin/**'; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
 
