@@ -287,6 +287,38 @@ struct PackageInspectionTests {
         try await deny(f.scan(coordinator, activity: nil))
     }
 
+    @Test
+    func standaloneReplacementCannotChangeLaunchBytes() async throws {
+        let action = try #require(Action.allCases.first {
+            $0.manager.inspection?.alias == .versioned && $0.role == .locate
+        })
+        let f = try await Fixture(action)
+        let input = try #require(action.manager.inspection?.files.first)
+        let prefix = f.sandbox.root.appending(path: "prefix", directoryHint: .isDirectory)
+        let source = prefix.appending(path: input, directoryHint: .notDirectory)
+        let fm = FileManager.default
+        try fm.createDirectory(at: source.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("abc".utf8).write(to: source)
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: source.path)
+        let layout = InspectionTool.Layout(arm: prefix, intel: f.sandbox.root.appending(path: "secondary"),
+                                           scripts: [(input, BrewFixture.digest)])
+        let runner = f.runner(layout: layout)
+        let plan = try await runner.prepare(action, in: f.selection, exclusions: .init())
+        #expect(plan.installation == source && plan.executable != source)
+        let replaced = OSAllocatedUnfairLock(initialState: false)
+        f.hook.withLock { hook in
+            hook = { name in
+                guard name == source.lastPathComponent else { return }
+                try Data("replaced".utf8).write(to: source, options: .atomic)
+                #expect(try Data(contentsOf: plan.executable) == Data("abc".utf8))
+                replaced.withLock { $0 = true }
+            }
+        }
+        await #expect(throws: (any Error).self) { try await runner.confirm(plan, in: f.selection) }
+        #expect(replaced.withLock { $0 })
+        #expect(!fm.fileExists(atPath: plan.executable.path))
+    }
+
     @Test(arguments: Action.allCases)
     func confirmedLaunchUsesCopyThroughEOF(_ action: Action) async throws {
         let f = try await Fixture(action)

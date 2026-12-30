@@ -240,6 +240,15 @@ struct ManagerCapabilityTests {
                 #expect(await store.copyGuidance(for: mixed) { true } == false)
                 try fm.removeItem(at: rule.url.appending(path: file))
             }
+            // A combining mark after the path separator belongs to the bucket name.
+            let bucket = try #require(buckets.first)
+            let originalBucket = rule.url.appending(path: bucket)
+            let disguised = rule.url.appending(path: "\u{0301}" + bucket)
+            try fm.moveItem(at: originalBucket, to: disguised)
+            let spoof = try scan(inactive)
+            #expect(spoof.packageLayout == nil && !spoof.selectable)
+            #expect(await store.copyGuidance(for: spoof) { true } == false)
+            try fm.moveItem(at: disguised, to: originalBucket)
             let row = try scan(inactive)
             #expect(row.packageLayout == manager && !row.selectable)
             #expect(throws: (any Error).self) { try Review.authorize(row, activity: inactive) }

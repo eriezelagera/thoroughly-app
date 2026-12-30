@@ -63,7 +63,7 @@ struct InspectionTool: Equatable, Sendable {
             }
             var chains = [[PathSafety.Identity]](), copies = [InspectionCopy.Input]()
             let digests = profile.pins["all"] ?? profile.pins[InspectionProfile.architecture] ?? []
-            let files = (paired ? scripts : nil) ?? Array(zip(profile.files, digests))
+            let files = (paired || !link ? scripts : nil) ?? Array(zip(profile.files, digests))
             guard files.map({ $0.0 }) == profile.files else { throw Check.unsafe }
             for (path, digest) in files {
                 let file = root.appending(path: path, directoryHint: .notDirectory)
@@ -72,9 +72,8 @@ struct InspectionTool: Equatable, Sendable {
                 let chain = try InspectionTool.check(file, pins: pins, executable: path == name,
                                                      directory: shared, full: pinned == nil)
                 chains.append(chain)
-                if paired || link {
-                    copies.append(.init(source: file, path: path, pins: pins, directory: shared, chain: chain))
-                }
+                // A regular installation can also be replaced after the final source check.
+                copies.append(.init(source: file, path: path, pins: pins, directory: shared, chain: chain))
             }
             let result = InspectionTool(executable: target, version: profile.version,
                                         identities: chains + aliasProof, inputs: copies, alias: link ? entry : nil)

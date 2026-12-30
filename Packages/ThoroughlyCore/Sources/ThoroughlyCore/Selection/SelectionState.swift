@@ -97,7 +97,13 @@ private extension PackageManager {
         let root = entry.id + "/"
         func relative(_ path: String) -> Substring? {
             guard path.utf8.starts(with: root.utf8) else { return nil }
-            return path.dropFirst(root.count)
+            // A separator and a subsequent combining mark can form one Character.
+            // Keep every byte of the next component when cutting a path.
+            return Substring(String(decoding: path.utf8.dropFirst(root.utf8.count), as: UTF8.self))
+        }
+        func components(_ name: Substring) -> [Substring] {
+            name.utf8.split(separator: 0x2f, maxSplits: 2, omittingEmptySubsequences: false)
+                .map { Substring(String(decoding: $0, as: UTF8.self)) }
         }
         switch layout.profile {
         case "digest-files":
@@ -113,26 +119,28 @@ private extension PackageManager {
             var buckets = Set<Substring>()
             var populated = Set<Substring>()
             for path in entry.subdirectories {
-                guard let name = relative(path), let top = name.split(separator: "/", maxSplits: 1).first,
-                      directories.contains(String(top)) else { return false }
-                if name == top { buckets.insert(top) }
+                guard let name = relative(path) else { return false }
+                let parts = components(name)
+                guard let top = parts.first, directories.contains(where: { $0.utf8.elementsEqual(top.utf8) })
+                else { return false }
+                if parts.count == 1 { buckets.insert(top) }
                 else if additive {
-                    let shard = name.dropFirst(top.count + 1)
-                    guard layout.objects?[String(top)]?.contains(where: { $0.acceptsShard(shard) }) == true
+                    guard parts.count == 2,
+                          layout.objects?[String(top)]?.contains(where: { $0.acceptsShard(parts[1]) }) == true
                     else { return false }
                 }
             }
             var marker = layout.marker == nil, payload = false
             for child in children {
                 guard let name = relative(child.url.path) else { return false }
-                if String(name) == layout.marker { marker = true; continue }
-                if layout.optional?.contains(String(name)) == true { continue }
-                let parts = name.split(separator: "/", maxSplits: 1)
-                guard parts.count == 2, buckets.contains(parts[0]) else { return false }
+                if layout.marker?.utf8.elementsEqual(name.utf8) == true { marker = true; continue }
+                if layout.optional?.contains(where: { $0.utf8.elementsEqual(name.utf8) }) == true { continue }
+                let parts = components(name)
+                guard parts.count >= 2, buckets.contains(where: { $0.utf8.elementsEqual(parts[0].utf8) })
+                else { return false }
                 if additive {
-                    let path = parts[1].split(separator: "/", omittingEmptySubsequences: false)
-                    guard path.count == 2, layout.objects?[String(parts[0])]?.contains(where: {
-                        $0.acceptsShard(path[0]) && $0.acceptsName(path[1])
+                    guard parts.count == 3, layout.objects?[String(parts[0])]?.contains(where: {
+                        $0.acceptsShard(parts[1]) && $0.acceptsName(parts[2])
                     }) == true else { return false }
                     populated.insert(parts[0])
                 }
