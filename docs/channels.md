@@ -27,6 +27,8 @@ The shared schemes build one application target. Local overrides in Config/Local
 
 The checksum checks the downloaded bytes. macOS checks the developer signature and notarization. Neither step requires administrator access or Full Disk Access.
 
+After installation, see [Inspect temporary files and package caches](usage.md) for a walkthrough of Direct’s inspection tools.
+
 ## Why the preview stays locked
 
 Catalog, Leftovers and RuleResolver default to the process home. A sandbox home may point inside the container. A computed rule path proves no access. PathSafety opens every component from the filesystem root. A read grant on one folder cannot establish that its ancestors are reachable, that other processes are visible to Activity or that a move is safe. Keep Protected, Access needed and In use independent. See [Apple’s sandbox guidance](https://developer.apple.com/documentation/security/accessing-files-from-the-macos-app-sandbox).
@@ -34,6 +36,21 @@ Catalog, Leftovers and RuleResolver default to the process home. A sandbox home 
 The [generated probe](../Tests/Fixtures/README.md) compares both configurations. The current sandbox could not traverse the external sample, establish activity coverage or load the synthetic Application Support journal with the existing verifier. A test-only descriptor walk starts at the selected root. It cannot authorize mutation. The preview has no live scan or cleanup path. Do not copy a receipt into a new container to work around failed verification.
 
 Keep the Direct installation and its private journal. Reopen Direct for any unfinished receipt. Compare the original location and Trash manually before dismissal. Never replay. Follow the [recovery guide](recovery.md) for rollback. An older binary may ignore newer protection rules or be unable to read the registry. Keep moves blocked if the receipt or rules cannot be verified.
+
+## Rehearse Direct packaging
+
+Run these checks as an ordinary user from the root of a trusted, reviewed commit on a Mac with Xcode selected. No Apple account or signing identity is needed.
+
+```sh
+/usr/bin/python3 -I -B Tests/DirectRelease/test_direct_release.py -v
+/usr/bin/python3 -I -B Scripts/direct_release.py
+```
+
+The first command tests the packaging checks with generated inputs. The second builds from the current Git commit in a temporary directory. It compares each selected input with the checkout and stops on missing files, edits or links. Untracked files and local signing overrides stay out of the build. If a required resource such as the [prompt file](../Packages/ThoroughlyCore/Sources/ThoroughlyCore/Intelligence/Prompts/v1.json) is missing from the commit, rerun from a reviewed revision that includes it.
+
+The [rehearsal configuration](../Config/Distribution/DirectRehearsal.xcconfig) disables Xcode and linker signing for this build only. The verifier checks both architecture slices for signatures, coverage instrumentation and the deployment target. It checks the app identity, icons, privacy declarations, catalog, prompts and notices, then extracts the ZIP and compares the complete file inventory and contents.
+
+The app and ZIP are discarded. The reported SHA-256 identifies only that unsigned ZIP. Never launch, sign or distribute the rehearsal output. Use the release gates below for a separate distribution build.
 
 ## Release gates
 
