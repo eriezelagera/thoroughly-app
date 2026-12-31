@@ -183,11 +183,7 @@ public struct InsightInput: Sendable {
     public var canGenerateExplanation: Bool { context != nil || usesPluginChoices }
 
     var prompt: String {
-        let instruction = switch task {
-        case .classify: "Classify the item."
-        case .explain: "Explain likely purpose and rebuilding impact."
-        case .discover: "Find possible relationships and suggest a category for this item."
-        }
+        guard let instruction = InsightPrompts.bundled?.instruction(for: task) else { return "" }
         return [instruction, type.map { "type=" + $0.rawValue }, age.map { "age=" + $0.rawValue },
                 size.map { "size=" + $0.rawValue }, peer.map { "pair=otherType:" + $0.rawValue }, context?.metadata]
             .compactMap { $0 }.joined(separator: " ")

@@ -21,6 +21,9 @@ codesign --verify --strict "$stage/Thoroughly.app"
 catalog="ThoroughlyCore_ThoroughlyCore.bundle/Contents/Resources/builtin/catalog.json"
 cmp "Packages/ThoroughlyCore/Sources/ThoroughlyCore/Plugins/builtin/catalog.json" \
     "$stage/Thoroughly.app/Contents/Resources/$catalog"
+prompts="ThoroughlyCore_ThoroughlyCore.bundle/Contents/Resources/Prompts/v1.json"
+cmp "Packages/ThoroughlyCore/Sources/ThoroughlyCore/Intelligence/Prompts/v1.json" \
+    "$stage/Thoroughly.app/Contents/Resources/$prompts"
 [[ "$(plutil -extract CFBundleIdentifier raw "$stage/Thoroughly.app/Contents/Info.plist")" == com.prgrnnr.Thoroughly ]]
 if [[ -e "$app" || -L "$app" ]]; then
     [[ -d "$app" && ! -L "$app" ]] || { echo "Unexpected output path. Existing item preserved." >&2; exit 1; }

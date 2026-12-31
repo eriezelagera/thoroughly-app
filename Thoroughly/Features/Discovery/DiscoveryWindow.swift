@@ -79,6 +79,7 @@ struct DiscoveryWindow: View {
                 Button("Skip") { dismiss() }.keyboardShortcut(.cancelAction)
                 Spacer()
                 Button("Discover Files") { session.start() }
+                    .disabled(manager.review.artifactsBusy)
                     .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }.padding([.horizontal, .bottom])
         }
@@ -125,6 +126,7 @@ struct DiscoveryWindow: View {
                 HStack {
                     Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                     Button("Rescan") { session.start() }
+                        .disabled(manager.review.artifactsBusy)
                     Spacer()
                     Button("Create Plugin…") { session.edit() }
                         .buttonStyle(.borderedProminent)

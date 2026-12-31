@@ -105,15 +105,15 @@ struct ExplanationContext: Hashable, Sendable {
     }
 
     var purposeGuide: String {
-        """
-        Start with "\(reuse.start) \(resourceName)" and end with "\(reuse.benefit)" without a comma.
-        """
+        InsightPrompts.bundled?.purposeGuide
+            .replacingOccurrences(of: "{{start}}", with: reuse.start)
+            .replacingOccurrences(of: "{{resource}}", with: resourceName)
+            .replacingOccurrences(of: "{{benefit}}", with: reuse.benefit) ?? ""
     }
 
     var impactGuide: String {
-        """
-        Start with "\(reuse.recovery)" and describe a possible delay such as "may take time".
-        """
+        InsightPrompts.bundled?.impactGuide
+            .replacingOccurrences(of: "{{recovery}}", with: reuse.recovery) ?? ""
     }
 
     private enum Field { case purpose, impact(canReferBack: Bool) }
@@ -157,14 +157,9 @@ struct ExplanationContext: Hashable, Sendable {
     }
 
     var instructions: String {
-        """
-        Explain these files in plain English using only the supplied terms.
-        Write one short sentence per field. End each with a period.
-        Purpose: \(purposeGuide)
-        Impact: \(impactGuide)
-        Age is modification time only. Never infer last use, name an app or folder, give cleanup
-        advice or claim safety. No numbers or markup.
-        """
+        InsightPrompts.bundled?.instructions
+            .replacingOccurrences(of: "{{purposeGuide}}", with: purposeGuide)
+            .replacingOccurrences(of: "{{impactGuide}}", with: impactGuide) ?? ""
     }
 
     func validate(purpose: String, impact: String) throws -> String {

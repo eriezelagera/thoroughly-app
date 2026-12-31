@@ -1,7 +1,7 @@
 import SwiftUI
 import XCTest
 import os
-import ThoroughlyCore
+@testable import ThoroughlyCore
 
 /// Unhosted private harness. No production scanner, journal, picker or Trash adapter.
 enum Review {
@@ -62,6 +62,112 @@ enum Review {
 
 @MainActor
 final class ReviewBindingTests: XCTestCase {
+    func testTemporaryReportIsExplicitAndPreservesSelection() async throws {
+        let model = ReviewModel()
+        XCTAssertFalse(TemporaryArtifactSession.available)
+        model.presentArtifacts()
+        XCTAssertNil(model.artifacts)
+        model.start()
+        try await idle(model)
+        let row = try XCTUnwrap(model.selection?.visible.first { $0.selectable })
+        model.toggle(row)
+        let selected = model.selection?.selected
+        let generation = model.selection?.snapshot.request.generation
+        let report = try await emptyTemporaryReport()
+        let session = TemporaryArtifactSession { publish in publish(report) }
+        let manager = PluginManager(model)
+        await manager.reload()
+        XCTAssertTrue(manager.writable)
+        model.presentArtifacts(session)
+        XCTAssertTrue(model.artifacts === session)
+        XCTAssertFalse(session.running)
+        XCTAssertNil(session.report)
+        XCTAssertFalse(manager.writable)
+        manager.change { _, _ in
+            XCTFail("A presented report must prevent a plugin write")
+            throw CancellationError()
+        }
+        XCTAssertFalse(manager.busy)
+        XCTAssertTrue(model.artifacts === session)
+        model.clear()
+        model.review()
+        XCTAssertNil(model.plan)
+        session.start()
+        XCTAssertFalse(manager.writable)
+        try await finished(session)
+        XCTAssertEqual(session.report?.observed, report.observed)
+        XCTAssertFalse(manager.writable)
+        session.suspend()
+        XCTAssertTrue(model.artifacts === session)
+        XCTAssertNotNil(session.message)
+        XCTAssertNil(session.report)
+        session.start()
+        try await finished(session)
+        XCTAssertNotNil(session.report)
+        model.artifacts = nil
+        XCTAssertTrue(manager.writable)
+        XCTAssertNil(session.report)
+        XCTAssertEqual(model.selection?.selected, selected)
+        XCTAssertEqual(model.selection?.snapshot.request.generation, generation)
+        XCTAssertTrue(model.mayReview)
+    }
+
+    func testTemporaryReportCancellationWaitsForWorkerBeforeReload() async throws {
+        let model = ReviewModel()
+        let manager = PluginManager(model)
+        await manager.reload()
+        model.start()
+        try await idle(model)
+        let row = try XCTUnwrap(model.selection?.visible.first { $0.selectable })
+        model.toggle(row)
+        let selected = model.selection?.selected
+        let report = try await emptyTemporaryReport()
+        let release = DispatchSemaphore(value: 0)
+        let session = TemporaryArtifactSession { publish in
+            guard release.wait(timeout: .now() + 3) == .success else { throw CancellationError() }
+            publish(report)
+        }
+        model.artifacts = session
+        session.start()
+        session.cancel()
+        model.artifacts = nil
+        XCTAssertTrue(model.artifactsBusy)
+        XCTAssertFalse(manager.writable)
+        await manager.reload()
+        XCTAssertFalse(model.idle)
+        XCTAssertFalse(model.mayPresentArtifacts)
+        release.signal()
+        try await idle(model)
+        await manager.reload()
+        XCTAssertTrue(manager.writable)
+        XCTAssertNil(session.report)
+        XCTAssertFalse(session.failed)
+        XCTAssertEqual(model.selection?.selected, selected)
+        XCTAssertTrue(model.mayReview)
+    }
+
+    func testTemporaryReportWaitsForAcceptedPluginChange() async throws {
+        let model = ReviewModel()
+        let manager = PluginManager(model)
+        await manager.reload()
+        XCTAssertTrue(model.mayPresentArtifacts)
+        manager.change { _, state in
+            await Task.yield()
+            XCTAssertFalse(model.mayPresentArtifacts)
+            return state
+        }
+        XCTAssertTrue(manager.busy)
+        XCTAssertNotNil(model.artifactBlocker)
+        model.presentArtifacts(TemporaryArtifactSession { _ in XCTFail("Unexpected automatic inspection") })
+        XCTAssertNotNil(model.artifactMessage)
+        XCTAssertNil(model.artifacts)
+        XCTAssertFalse(model.mayPresentArtifacts)
+        let deadline = ContinuousClock.now + .seconds(3)
+        while manager.busy && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(model.mayPresentArtifacts)
+        XCTAssertNil(model.artifactBlocker)
+    }
+
     func testPluginInfoClonesToNewUntestedDraftOnly() async throws {
         let model = ReviewModel()
         let manager = PluginManager(model)
@@ -87,6 +193,45 @@ final class ReviewBindingTests: XCTestCase {
         XCTAssertEqual(try item.configurationJSON(), configuration)
         let stored = await manager.store.load()
         XCTAssertEqual(state, stored)
+        let report = try await emptyTemporaryReport()
+        model.artifacts = TemporaryArtifactSession { $0(report) }
+        manager.clone(item)
+        XCTAssertNil(manager.draft)
+    }
+
+    func testTemporaryReportRetiresWorkAndReportsFailure() async throws {
+        let model = ReviewModel()
+        let report = try await emptyTemporaryReport()
+        let session = TemporaryArtifactSession { publish in publish(report) }
+        model.artifacts = session
+        session.start()
+        XCTAssertTrue(session.running)
+        model.pluginsChanged()
+        XCTAssertNil(model.artifacts)
+        XCTAssertFalse(session.running)
+        let failed = TemporaryArtifactSession { _ in throw CancellationError() }
+        model.artifacts = failed
+        failed.start()
+        try await finished(failed)
+        XCTAssertTrue(failed.failed)
+        XCTAssertNil(session.report)
+        XCTAssertNil(failed.report)
+        model.closeWindow()
+        XCTAssertNil(model.artifacts)
+        XCTAssertFalse(failed.failed)
+    }
+
+    private func emptyTemporaryReport() async throws -> TemporaryArtifactInspector.Report {
+        // Fixture store only. An empty family request admits neither temporary root.
+        let request = TemporaryArtifactInspector.Request(families: [], plugins: await PluginHost.store.load(),
+                                                         exclusions: ReviewExclusions(), knownUse: [])
+        return try TemporaryArtifactInspector().inspect(request) { request }
+    }
+
+    private func finished(_ session: TemporaryArtifactSession) async throws {
+        let deadline = ContinuousClock.now + .seconds(3)
+        while session.running && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertFalse(session.running)
     }
 
     func testManagerMeasurementsAreUnverifiedAndSeparateFromGuide() async throws {
@@ -1005,10 +1150,20 @@ final class PluginBindingTests: XCTestCase {
         let app = try RecoveryFixture.pluginExample().0
         let draft = DiscoveryDraft(app: app, review: model)
         XCTAssertTrue(draft.selected.isEmpty)
+        model.presentArtifacts(TemporaryArtifactSession { _ in XCTFail("Unexpected inspection") })
+        draft.start()
+        XCTAssertFalse(draft.busy)
+        model.artifacts = nil
         draft.start()
         XCTAssertTrue(draft.busy)
+        XCTAssertFalse(model.mayPresentArtifacts)
         draft.cancel()
-        await Task.yield()
+        XCTAssertFalse(model.mayPresentArtifacts)
+        let deadline = ContinuousClock.now + .seconds(3)
+        while !model.mayPresentArtifacts && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(model.mayPresentArtifacts)
         XCTAssertFalse(draft.busy)
         XCTAssertNil(draft.scope)
         XCTAssertNil(draft.manager.draft)

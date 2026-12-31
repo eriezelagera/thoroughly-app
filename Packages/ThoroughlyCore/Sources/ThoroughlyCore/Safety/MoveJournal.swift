@@ -76,11 +76,12 @@ struct MoveJournal {
     }
 
     /// Take the same lease as Trash without creating storage or recovering a write.
-    func withInspectionLock<T>(_ body: (Store) throws -> T) throws -> T {
+    func withInspectionLock<T>(watch: GuidanceWatch? = nil, _ body: (Store) throws -> T) throws -> T {
         try PathSafety.withTarget(directory) { fd, chain in
             guard let identity = chain.last, identity.mode & 0o777 == 0o700,
                   flock(fd, LOCK_EX | LOCK_NB) == 0 else { throw Check.journal }
             let store = Store(fd: fd, directory: directory, identity: identity, hook: beforeWrite)
+            try watch?.add(fd)
             try store.requireIdle()
             return try body(store)
         }

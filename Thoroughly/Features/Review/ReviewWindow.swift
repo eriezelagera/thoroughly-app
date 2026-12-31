@@ -166,6 +166,12 @@ struct ReviewCommands: Commands {
                 Button("Scan My Mac") { model?.start() }
                     .keyboardShortcut(model?.shortcut(.primary)).disabled(model == nil)
             }
+            #if !LEGACY_REVIEW
+            if TemporaryArtifactSession.available {
+                Button("Temporary Artifacts…") { model?.presentArtifacts() }
+                    .disabled(model == nil)
+            }
+            #endif
         }
     }
 }
@@ -187,7 +193,7 @@ struct ReviewWindow: View {
 
     private var activeReview: ReviewModel? {
         #if !LEGACY_REVIEW
-        if discovery != nil { return nil }
+        if discovery != nil || model.artifacts != nil { return nil }
         #endif
         guard pendingDrop == nil, model.idle, !summaryPresented, !model.reviewing, !model.showingReceipt,
               model.details == nil, model.exclusionDraft == nil else { return nil }
@@ -282,7 +288,21 @@ struct ReviewWindow: View {
         }
         .onAppear { model.recover() }
         #if !LEGACY_REVIEW
+        .onChange(of: model.artifactsBusy) { _, busy in
+            if !busy { model.recover(); model.revalidateAccess() }
+        }
         .sheet(item: $discovery) { session in DiscoveryWindow(session: session) }
+        .alert("Temporary Artifacts Unavailable", isPresented: Binding(
+            get: { model.artifactMessage != nil }, set: { if !$0 { model.artifactMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) { model.artifactMessage = nil }
+        } message: { Text(verbatim: model.artifactMessage ?? "") }
+        .sheet(item: $model.artifacts) { session in
+            TemporaryArtifactSheet(session: session)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willResignActiveNotification)) { _ in
+            model.artifacts?.suspend()
+        }
         #endif
         .onDisappear { pendingDrop = nil; model.closeWindow() }
         .onChange(of: phase) { _, phase in
@@ -339,15 +359,25 @@ struct ReviewWindow: View {
             Text("Even Macs collect crumbs.").font(.title2.bold())
             Text("Drop an app here to review its caches.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 355)
-            Button("Scan My Mac") { model.start() }
-                .keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
-                .controlSize(.large).padding(.top, 10)
-                .accessibilityHint("Check supported caches and possible app leftovers")
+            HStack(spacing: 10) {
+                Button("Scan My Mac") { model.start() }
+                    .keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
+                    .accessibilityHint("Check supported caches and possible app leftovers")
+                #if !LEGACY_REVIEW
+                if TemporaryArtifactSession.available {
+                    Button("Temporary Artifacts…") { model.presentArtifacts() }
+                        .disabled(activeReview == nil)
+                        .accessibilityIdentifier("review.temporaryArtifacts")
+                        .accessibilityHint("Open an inspection-only report for temporary files")
+                }
+                #endif
+            }
+            .controlSize(.large).padding(.top, 10)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
         .dropDestination(for: URL.self) { urls, _ in
-            guard urls.count == 1, let url = urls.first, url.isFileURL, model.idle else { return false }
+            guard urls.count == 1, let url = urls.first, url.isFileURL, activeReview != nil else { return false }
             pendingDrop = url
             return true
         } isTargeted: { targeted = $0 }

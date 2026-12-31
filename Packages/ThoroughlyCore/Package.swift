@@ -7,7 +7,7 @@ let package = Package(
     products: [.library(name: "ThoroughlyCore", targets: ["ThoroughlyCore"])],
     targets: [
         .target(name: "CatalogAnchor", exclude: ["approval.json", "exclusions.json"]),
-        .target(name: "ThoroughlyCore", dependencies: ["CatalogAnchor"], resources: [.copy("Plugins/builtin")]),
+        .target(name: "ThoroughlyCore", dependencies: ["CatalogAnchor"], resources: [.copy("Plugins/builtin"), .copy("Intelligence/Prompts")]),
         .executableTarget(name: "ValidateContribution", dependencies: ["ThoroughlyCore"]),
         .testTarget(name: "ThoroughlyCoreTests", dependencies: ["ThoroughlyCore"])
     ]

@@ -82,6 +82,44 @@ class FixtureTestCase: XCTestCase {
 }
 
 final class ReviewFlowTests: FixtureTestCase {
+    func testTemporaryArtifactsRequireExplicitInspection() throws {
+        let app = try fixture()
+        app.launchArguments = ["--journal", UUID().uuidString, "--temporary-artifacts"]
+        launchFixture(app)
+        let window = app.windows["review"]
+        clickFixtureControl(window.buttons["review.temporaryArtifacts"], in: app)
+        let sheet = window.sheets.firstMatch
+        XCTAssertTrue(sheet.buttons["Inspect"].waitForExistence(timeout: 5))
+        let scope = sheet.staticTexts["artifacts.scope"]
+        XCTAssertGreaterThan(scope.frame.height, 28, "The full inspection scope should wrap")
+        XCTAssertFalse(sheet.staticTexts["Your temporary folder"].exists)
+        func capture(_ name: String) {
+            let image = XCTAttachment(screenshot: sheet.screenshot())
+            image.name = name
+            image.lifetime = .keepAlways
+            add(image)
+        }
+        capture("Before inspection")
+        clickFixtureControl(sheet.buttons["Inspect"], in: app)
+        XCTAssertTrue(sheet.staticTexts["Your temporary folder"].waitForExistence(timeout: 6))
+        capture("Inspection summary")
+        expand(app, "Codex file name matches")
+        XCTAssertTrue(sheet.staticTexts[".com.openai.codex.ABC123"].waitForExistence(timeout: 4))
+        XCTAssertFalse(sheet.buttons["Move to Trash"].exists)
+        capture("Temporary metadata")
+        foregroundFixture(app)
+        sheet.staticTexts[".com.openai.codex.ABC123"].rightClick()
+        XCTAssertTrue(app.menuItems["Reveal in Finder"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.menuItems["Move to Trash"].exists)
+        clickFixtureControl(app.menuItems["Copy Path"], in: app)
+        XCTAssertTrue(sheet.buttons["Inspect"].waitForExistence(timeout: 5))
+        XCTAssertFalse(sheet.staticTexts[".com.openai.codex.ABC123"].exists)
+        capture("Expired path denied")
+        clickFixtureControl(sheet.buttons["Close"], in: app)
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(window.buttons["Scan My Mac"].isEnabled)
+    }
+
     func testBundledExplanationAndNativeLock() throws {
         let app = try fixture()
         app.launchArguments = ["--journal", UUID().uuidString, "--catalog"]

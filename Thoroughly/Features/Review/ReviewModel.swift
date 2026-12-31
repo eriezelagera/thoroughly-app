@@ -230,6 +230,47 @@ final class ReviewModel {
     var details: Entry? { didSet { inspectorRevision = UUID() } }
 
     #if !LEGACY_REVIEW
+    private var retiringInspections = 0
+    var artifactsBusy: Bool { artifacts != nil || retiringInspections > 0 }
+    var artifacts: TemporaryArtifactSession? {
+        didSet {
+            guard let previous = oldValue, previous !== artifacts else { return }
+            previous.cancel()
+            // Cancel invalidates publication immediately. The worker still owns its policy locks.
+            if let worker = previous.worker {
+                retiringInspections += 1
+                Task {
+                    await worker.value
+                    retiringInspections -= 1
+                }
+            }
+        }
+    }
+    // Plugin windows share this model. Reserve their work before an asynchronous task starts.
+    var pendingPluginOperations = 0
+    var artifactBlocker: String? {
+        if pendingPluginOperations > 0 { return String(localized: "Wait for Cleaning Plugins to finish, then try again.") }
+        if journalError != nil { return String(localized: "Resolve the recovery error before inspecting temporary files.") }
+        if receipt != nil { return String(localized: "Review the last receipt before inspecting temporary files.") }
+        if invalidExclusions { return String(localized: "Check unreadable exclusions in Settings before inspecting temporary files.") }
+        guard mayChoose, !reviewing, plan == nil, details == nil, exclusionDraft == nil else {
+            return String(localized: "Finish the current review before opening Temporary Artifacts.")
+        }
+        return nil
+    }
+    var mayPresentArtifacts: Bool { artifactBlocker == nil }
+    func presentArtifacts() {
+        guard TemporaryArtifactSession.available else { return }
+        presentArtifacts(TemporaryArtifactSession())
+    }
+
+    func presentArtifacts(_ session: TemporaryArtifactSession) {
+        if let artifactBlocker { artifactMessage = artifactBlocker; return }
+        artifactMessage = nil
+        artifacts = session
+    }
+    var artifactMessage: String?
+
     /// A sheet can close and reopen for the same row without another scan.
     func packageEvidence(for entry: Entry, revision: UUID) async -> PackageScanEvidence? {
         func current() -> Bool {
@@ -261,8 +302,15 @@ final class ReviewModel {
         didSet { selection?.grouping = grouping; expanded.removeAll() }
     }
 
-    var idle: Bool { work == nil }
-    var mayChoose: Bool { idle && receipt == nil && journalError == nil && !showingReceipt }
+    var idle: Bool {
+        #if !LEGACY_REVIEW
+        guard !artifactsBusy else { return false }
+        #endif
+        return work == nil
+    }
+    var mayChoose: Bool {
+        return idle && receipt == nil && journalError == nil && !showingReceipt
+    }
     var mayReview: Bool { mayChoose && selection?.selected.isEmpty == false && !reviewing }
     var plan: SelectionPlan? { selection?.plan }
     var requestedFolder: URL? { access.target?.url }
@@ -303,7 +351,7 @@ final class ReviewModel {
     func pluginsChanged() {
         pluginGeneration = UUID()
         if work == .scanning { stop() }
-        guard idle else { return }
+        guard work == nil else { return }
         let hadReview = selection != nil
         reset()
         access.end()
@@ -318,7 +366,7 @@ final class ReviewModel {
             return
         }
         if work == .scanning { stop() }
-        guard idle else { return }
+        guard work == nil else { return }
         reset()
         access.end()
         drop = nil
@@ -327,6 +375,10 @@ final class ReviewModel {
     }
 
     private func reset() {
+        #if !LEGACY_REVIEW
+        artifactMessage = nil
+        artifacts = nil
+        #endif
         selection = nil
         generation = nil
         expanded.removeAll()
