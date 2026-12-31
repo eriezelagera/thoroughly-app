@@ -20,10 +20,12 @@ struct RegistryFiles {
         return try withExistingLock(directory: directory, operation)
     }
 
-    static func withExistingLock<T>(directory: URL, _ operation: (Self) throws -> T) throws -> T {
+    static func withExistingLock<T>(directory: URL, watch: GuidanceWatch? = nil,
+                                    _ operation: (Self) throws -> T) throws -> T {
         return try PathSafety.withTarget(directory) { fd, chain in
             guard let id = chain.last, id.mode & 0o777 == 0o700, flock(fd, LOCK_EX | LOCK_NB) == 0
             else { throw Check.unsafe }
+            try watch?.add(fd)
             return try operation(Self(fd: fd, directory: directory, identity: id))
         }
     }
@@ -32,6 +34,21 @@ struct RegistryFiles {
         try PathSafety.withTarget(directory) { _, chain in
             guard let live = chain.last, live.device == identity.device, live.inode == identity.inode,
                   live.mode == identity.mode else { throw Check.changed }
+        }
+    }
+
+    /// A temporary report may use defaults only while the original locked directory stays pristine.
+    var unchanged: Bool {
+        var info = stat()
+        return fstat(fd, &info) == 0 && PathSafety.Identity(info, target: true) == identity
+    }
+
+    func requirePristine() throws {
+        // Reopen for a fresh enumeration cursor. Even a single scratch or unknown entry vetoes defaults.
+        try PathSafety.withTarget(directory) { fresh, chain in
+            guard chain.last == identity, identity.mode & 0o7777 == 0o700,
+                  try PathSafety.children(fresh, budget: Discovery(limit: 1)).isEmpty,
+                  unchanged else { throw Check.changed }
         }
     }
 

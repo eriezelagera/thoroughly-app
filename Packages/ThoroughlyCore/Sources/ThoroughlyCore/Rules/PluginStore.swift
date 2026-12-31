@@ -362,6 +362,24 @@ public actor PluginStore {
         }
     }
 
+    /// Only the temporary metadata report can borrow a verified first-run policy.
+    /// Keep the empty token intact. No other consumer gains a new admission path.
+    nonisolated func withTemporaryArtifactPolicy(
+        watch: GuidanceWatch,
+        _ inspect: (State, () -> Bool, () throws -> Void) throws -> TemporaryArtifactInspector.Report
+    ) throws -> TemporaryArtifactInspector.Report {
+        guard !catalogAvailable else { throw Check.changed }
+        return try RegistryFiles.withExistingLock(directory: directory, watch: watch) { files in
+            let state = try current(files)
+            guard !state.readOnly else { throw Check.changed }
+            if state.token.isEmpty { try files.requirePristine() }
+            return try inspect(state, { files.unchanged }) {
+                guard try self.current(files) == state, files.unchanged else { throw Check.changed }
+                if state.token.isEmpty { try files.requirePristine() }
+            }
+        }
+    }
+
     /// Inspection supports the local registry only. Never repair or create it here.
     nonisolated func withInspectionPolicy<T>(_ body: (State, () throws -> Void) throws -> T) throws -> T {
         guard !catalogAvailable else { throw Check.changed }
