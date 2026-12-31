@@ -1,0 +1,15 @@
+// Command-line overlay for the isolated Direct Release build only.
+// The linker can add a signature even when Xcode signing is disabled.
+CODE_SIGNING_ALLOWED = NO
+CODE_SIGNING_REQUIRED = NO
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY =
+CODE_SIGN_ENTITLEMENTS =
+CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO
+DEVELOPMENT_TEAM =
+PROVISIONING_PROFILE_SPECIFIER =
+OTHER_LDFLAGS = $(inherited) -Wl,-no_adhoc_codesign
+ENABLE_HARDENED_RUNTIME = YES
+ONLY_ACTIVE_ARCH = NO
+ARCHS = arm64 x86_64
+OTHER_SWIFT_FLAGS = $(inherited) -file-prefix-map $(SRCROOT)=.
