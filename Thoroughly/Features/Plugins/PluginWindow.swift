@@ -44,13 +44,17 @@ final class PluginManager {
     var draft: PluginDraft?
     var detail: PluginStore.Item?
     var problem: String?
-    var busy = false
+    var busy = false {
+        didSet { if busy != oldValue { review.pendingPluginOperations += busy ? 1 : -1 } }
+    }
     var offer: CatalogOffer?
     var tested: CatalogReview?
     var allowChecks = false
     var automaticChecks = false
     var checkStatus: String?
-    var checking = false
+    var checking = false {
+        didSet { if checking != oldValue { review.pendingPluginOperations += checking ? 1 : -1 } }
+    }
     var refreshTask: Task<Void, Never>?
     var canApprove: Bool { writable && !review.reviewing && !checking }
 
@@ -64,7 +68,7 @@ final class PluginManager {
     var writable: Bool { state?.readOnly == false && !busy && !checking && review.idle }
 
     func reload() async {
-        guard !busy, !checking else { return }
+        guard !busy, !checking, !review.artifactsBusy else { return }
         busy = true
         let latest = await store.load()
         if state != nil, latest != state {
@@ -343,7 +347,9 @@ struct PluginWindow: View {
                                    detail: manager.detail?.id ?? manager.offer?.id)) {
             await manager.refreshApplications()
         }
-        .task(id: manager.review.pluginGeneration) { await manager.reload() }
+        .task(id: manager.review.artifactsBusy ? nil : manager.review.pluginGeneration) {
+            await manager.reload()
+        }
     }
 
     @ViewBuilder private var feedback: some View {

@@ -23,14 +23,21 @@ final class DiscoveryDraft: Identifiable {
     }
 
     func start() {
+        guard !manager.review.artifactsBusy else { return }
         cancel()
         manager.problem = nil
         let token = UUID()
         generation = token
+        manager.review.pendingPluginOperations += 1
         task = Task {
-            defer { if generation == token { task = nil } }
+            defer {
+                manager.review.pendingPluginOperations -= 1
+                if generation == token { task = nil }
+            }
             do {
+                try Task.checkCancellation()
                 let result = try await manager.store.discover(app)
+                try Task.checkCancellation()
                 let state = await manager.store.load()
                 guard generation == token, !Task.isCancelled else { return }
                 manager.state = state

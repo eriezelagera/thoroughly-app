@@ -17,6 +17,7 @@ case "$1" in
         cp -R Thoroughly/{App,Features} "$root/Thoroughly/"
         cp Tests/Fixtures/FixturePicker.swift "$root/Thoroughly/Features/Review/FolderPicker.swift"
         cp Tests/Fixtures/FixturePlugins.swift "$root/Thoroughly/Features/Plugins/PluginHost.swift"
+        cp Tests/Fixtures/FixtureArtifacts.swift "$root/Thoroughly/Features/Review/TemporaryArtifactHost.swift"
         cp Tests/Fixtures/FixtureInsights.swift "$root/Thoroughly/Features/Intelligence/InsightEnvironment.swift"
         # Keep result rules in the same per-journal fixture domain as simulated consent.
         app=Thoroughly/App/ThoroughlyApp.swift
@@ -31,7 +32,7 @@ case "$1" in
         cp Tests/Fixtures/RecoveryFixtureTests.swift "$root/Packages/ThoroughlyCore/Tests/ThoroughlyCoreTests/"
         cp Tests/Fixtures/RecoveryFixture.swift "$root/Packages/ThoroughlyCore/Sources/ThoroughlyCore/"
         cp Packages/ThoroughlyCore/Tests/ThoroughlyCoreTests/PaperStudio.swift "$root/Packages/ThoroughlyCore/Sources/ThoroughlyCore/"
-        if grep -ERn --include='*.swift' 'ThoroughlyCore[.]Review|[.]trashItem[(]|Catalog[.]rules|Leftovers[.]rules|PluginStore[.]local' "$root/Thoroughly"; then
+        if grep -ERn --include='*.swift' 'ThoroughlyCore[.]Review|[.]trashItem[(]|Catalog[.]rules|Leftovers[.]rules|PluginStore[.]local|[.]inspectLocal[(]|TemporaryArtifactInspector[(][)][.]withVerifiedPath' "$root/Thoroughly"; then
             echo "Recheck fixture isolation." >&2
             exit 1
         fi
@@ -42,8 +43,9 @@ case "$1" in
             cp Thoroughly/Features/Dashboard.swift "$root/ThoroughlyTests/"
             cp -R "$root/Thoroughly/Features/Plugins" "$root/ThoroughlyTests/"
             cp -R "$root/Thoroughly/Features/Discovery" "$root/ThoroughlyTests/"
+            cp Tests/Fixtures/FixtureArtifacts.swift "$root/ThoroughlyTests/"
             cp Tests/Fixtures/{InsightConsentTests,EmptyStateTests}.swift "$root/ThoroughlyTests/"
-            cp Thoroughly/Features/Review/{AppSettings,ReviewModel,FolderAccessCoordinator,ConfirmationSheet,FindingRow,FindingInspector,ReviewWindow}.swift "$root/ThoroughlyTests/"
+            cp Thoroughly/Features/Review/{AppSettings,ReviewModel,FolderAccessCoordinator,ConfirmationSheet,FindingRow,FindingInspector,ReviewWindow,TemporaryArtifacts}.swift "$root/ThoroughlyTests/"
             cp Thoroughly/Features/Review/ReceiptView.swift Tests/Fixtures/{FixturePicker,ReviewBindingTests}.swift "$root/ThoroughlyTests/"
         fi
         ;;

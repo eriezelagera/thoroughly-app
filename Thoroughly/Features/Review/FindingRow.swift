@@ -492,6 +492,10 @@ struct ResultPathActions: View {
 
     func copy(to board: NSPasteboard) -> Bool {
         guard let url, isCurrent() else { return false }
+        return Self.copyVerifiedPath(url, to: board)
+    }
+
+    static func copyVerifiedPath(_ url: URL, to board: NSPasteboard) -> Bool {
         board.prepareForNewContents(with: .currentHostOnly)
         return board.setString(url.path, forType: .string)
     }
