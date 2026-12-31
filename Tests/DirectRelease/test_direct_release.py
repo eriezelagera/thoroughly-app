@@ -161,5 +161,163 @@ class DirectChecks(unittest.TestCase):
                 notice.unlink()
 
 
+class DistributionChecks(unittest.TestCase):
+    revision = 'a' * 64
+    leaf = 'F' * 40
+    team = 'A' * 10
+
+    def test_only_explicit_complete_request_can_reach_signing(self):
+        sign = ['--sign-submission', self.revision, self.leaf, self.team, '/unused']
+        for args in [sign[:-1], ['--sign', *sign[1:]], ['--package-stapled', *sign[1:]],
+                     [*sign, 'extra'], [*sign[:2], '-', *sign[3:]], [*sign[:3], 'wrong', sign[-1]]]:
+            with patch.dict(release.distribute.__globals__, run=unittest.mock.Mock()) as env:
+                with self.assertRaises(release.Blocked):
+                    release.distribute(ROOT, args)
+                env['run'].assert_not_called()
+        with patch.dict(release.dispatch.__globals__, rehearse=unittest.mock.Mock(),
+                        distribute=unittest.mock.Mock()) as env:
+            release.dispatch(ROOT, [])
+            env['rehearse'].assert_called_once()
+            env['distribute'].assert_not_called()
+
+    def test_revision_and_local_changes_block(self):
+        for outputs in [[b'b' * 64], [self.revision.encode(), b' M Build.command']]:
+            with patch.dict(release.clean_revision.__globals__, git=unittest.mock.Mock(side_effect=outputs)):
+                with self.assertRaises(release.Blocked):
+                    release.clean_revision(self.revision)
+
+    def test_signature_requires_release_identity_and_empty_entitlements_on_both_slices(self):
+        requirement = release.signer(self.leaf, self.team)
+        for value in [self.team, self.leaf, release.IDENTIFIER, 'anchor apple generic', '100.6.1.13']:
+            self.assertIn(value, requirement)
+        valid = (b'CodeDirectory v=20500 size=42 flags=0x10000(runtime) hashes=42\n'
+                 b'Authority=Developer ID Application: Example\nTimestamp=Jan 1\n')
+        empty = SimpleNamespace(returncode=0, stdout=b'')
+        for details, data in [(valid, empty), (valid.replace(b'runtime', b'adhoc'), empty),
+                              (valid.replace(b'Timestamp', b'Signed Time'), empty),
+                              (valid.replace(b'Developer ID Application', b'Apple Development'), empty),
+                              (valid, SimpleNamespace(returncode=1, stdout=b'')),
+                              (valid, SimpleNamespace(returncode=0, stdout=b'get-task-allow'))]:
+            tool = unittest.mock.Mock(side_effect=[b'', valid, details, b''])
+            with patch.dict(release.signature.__globals__, run=tool), \
+                    patch('subprocess.run', side_effect=[empty, data]):
+                if details == valid and data == empty:
+                    release.signature(ROOT, requirement, True)
+                    self.assertIn('--all-architectures', tool.call_args_list[0].args)
+                    self.assertIn(requirement, tool.call_args_list[0].args)
+                    self.assertIn('stapler', tool.call_args.args)
+                else:
+                    with self.assertRaises(release.Blocked):
+                        release.signature(ROOT, requirement, True)
+
+    def test_payload_binds_binary_seal_resources_and_revision_except_ticket(self):
+        files = {release.BINARY: b'bin', release.SEAL: b'seal', 'resource': b'text'}
+        digest = release.binding(self.revision, files)
+        self.assertEqual(digest, release.binding(self.revision, {**files, release.TICKET: b'ticket'}))
+        self.assertNotEqual(digest, release.binding('b' * 64, files))
+        for key in files:
+            self.assertNotEqual(digest, release.binding(self.revision, {**files, key: b'changed'}))
+
+    def test_zip_rejects_missing_extra_duplicate_and_substituted_members(self):
+        import warnings
+        import zipfile
+        good = ('Thoroughly.app/file', b'data')
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / 'input.zip'
+            for members in [[], [good, good], [good, ('../alias', b'x')], [(good[0], b'evil')]]:
+                with warnings.catch_warnings(), zipfile.ZipFile(archive, 'w') as z:
+                    warnings.simplefilter('ignore', UserWarning)
+                    for name, data in members:
+                        entry = zipfile.ZipInfo(name)
+                        entry.external_attr = 0o100644 << 16
+                        z.writestr(entry, data)
+                with self.assertRaises(release.Blocked):
+                    release.check_zip(archive, {'file': b'data'})
+
+    def test_private_staging_and_exclusive_handoff(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp).resolve()
+            release.private_directory(parent)
+            alias = parent / 'alias'
+            alias.symlink_to(parent)
+            with self.assertRaises(release.Blocked):
+                release.private_directory(alias)
+            dest = parent / 'Submission'
+            dest.mkdir()
+            with patch.dict(release.distribute.__globals__, clean_revision=lambda _: None):
+                with self.assertRaisesRegex(release.Blocked, 'destination exists'):
+                    release.distribute(parent, ['--sign-submission', self.revision, self.leaf,
+                                                self.team, str(parent)])
+
+    def test_missing_or_wrong_identity_stops_before_build(self):
+        for identity in [b'', b'  1) ' + self.leaf.encode() + b' "Apple Development: Demo (AAAAAAAAAA)"',
+                         b'  1) ' + self.leaf.encode() + b' "Developer ID Application: Demo (BBBBBBBBBB)"']:
+            with tempfile.TemporaryDirectory() as tmp, patch.dict(
+                    release.distribute.__globals__, clean_revision=lambda _: None,
+                    run=unittest.mock.Mock(return_value=identity), prepare=unittest.mock.Mock()) as env:
+                parent = Path(tmp).resolve()
+                with self.assertRaisesRegex(release.Blocked, 'identity unavailable'):
+                    release.distribute(parent, ['--sign-submission', self.revision, self.leaf,
+                                                self.team, str(parent)])
+                env['prepare'].assert_not_called()
+                self.assertEqual(list(parent.iterdir()), [])
+
+    def test_final_stage_handoff_and_nonreplacement(self):
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as work:
+            folder = Path(tmp).resolve()
+            (folder / 'Submission').mkdir(mode=0o700)
+            payload = {release.BINARY: b'file', release.SEAL: b'seal', release.TICKET: b'ticket'}
+            args = ['--package-stapled', self.revision, self.leaf, self.team, str(folder),
+                    release.binding(self.revision, payload)]
+            with patch.dict(release.distribute.__globals__, clean_revision=lambda _: None,
+                            snapshot=lambda _: self.revision, verify=lambda *a: ('0.1.0', payload),
+                            signature=unittest.mock.Mock()) as env:
+                with self.assertRaisesRegex(release.Blocked, 'handoff mismatch'):
+                    release.distribute(Path(work), [*args[:-1], '0' * 64])
+                env['signature'].assert_not_called()
+                self.assertFalse((folder / 'Distribution').exists())
+                def pair(stage, *unused):
+                    (stage / 'example.zip').write_bytes(b'example')
+                    (stage / 'example.zip.sha256').write_bytes(b'checksum')
+                with tempfile.TemporaryDirectory() as fresh, patch.dict(env, package=pair):
+                    release.distribute(Path(fresh), args)
+                    self.assertEqual(len(list((folder / 'Distribution').iterdir())), 2)
+                    with self.assertRaisesRegex(release.Blocked, 'destination exists'):
+                        release.distribute(Path(fresh), args)
+
+    def test_native_zip_roundtrip_and_ticket_failure_prevents_checksum(self):
+        import hashlib
+        files = {release.BINARY: b'executable', release.SEAL: b'seal', release.TICKET: b'ticket'}
+        expected = release.binding(self.revision, files)
+
+        def verify(app, source, signed, stapled):
+            self.assertTrue(signed and stapled)
+            return '0.1.0', {n: (app / n).read_bytes() for n in files}
+
+        for reject in (True, False):
+            with tempfile.TemporaryDirectory() as tmp:
+                stage = Path(tmp).resolve()
+                app = stage / 'Thoroughly.app'
+                for name, data in files.items():
+                    (app / name).parent.mkdir(parents=True, exist_ok=True)
+                    (app / name).write_bytes(data)
+                (app / release.BINARY).chmod(0o755)
+                signature = unittest.mock.Mock(side_effect=[None, release.Blocked('ticket') if reject else None])
+                with patch.dict(release.package.__globals__, verify=verify, signature=signature):
+                    args = (stage, app, stage, 'requirement', self.revision, expected, True)
+                    if reject:
+                        with self.assertRaisesRegex(release.Blocked, 'ticket'):
+                            release.package(*args)
+                        self.assertFalse(list(stage.glob('*.sha256')))
+                    else:
+                        result = release.package(*args)
+                        archive, = stage.glob('*.zip')
+                        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+                        self.assertEqual(result['zip_sha256'], digest)
+                        self.assertEqual(Path(str(archive) + '.sha256').read_text(),
+                                         f'{digest}  {archive.name}\n')
+                    self.assertEqual(signature.call_count, 2)
+
+
 if __name__ == '__main__':
     unittest.main()
