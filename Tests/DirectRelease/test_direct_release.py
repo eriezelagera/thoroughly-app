@@ -166,6 +166,131 @@ class DistributionChecks(unittest.TestCase):
     leaf = 'F' * 40
     team = 'A' * 10
 
+    def test_check_identity_cannot_build_or_sign(self):
+        with patch.dict(release.dispatch.__globals__, check_identity=unittest.mock.Mock(),
+                        distribute=unittest.mock.Mock(), rehearse=unittest.mock.Mock()) as env:
+            result = release.dispatch(ROOT, ['--check-identity', self.leaf, self.team])
+            env['check_identity'].assert_called_once_with(ROOT, self.leaf, self.team)
+            env['rehearse'].assert_not_called()
+            env['distribute'].assert_not_called()
+            self.assertFalse(result['distribution_ready'])
+            self.assertNotIn(self.leaf, str(result))
+
+    def test_matching_display_name_without_apple_policy_never_builds(self):
+        identity = f'  1) {self.leaf} "Developer ID Application: Example ({self.team})"'
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(
+                release.distribute.__globals__, clean_revision=lambda _: None,
+                certified_leaf=unittest.mock.Mock(side_effect=release.Blocked('wrong policy')),
+                run=unittest.mock.Mock(return_value=identity.encode()), prepare=unittest.mock.Mock()) as env:
+            parent = Path(tmp).resolve()
+            with self.assertRaisesRegex(release.Blocked, 'wrong policy'):
+                release.distribute(ROOT, ['--sign-submission', self.revision, self.leaf,
+                                          self.team, str(parent)])
+            env['prepare'].assert_not_called()
+            self.assertFalse(any('--sign' in c.args for c in env['run'].call_args_list))
+
+    def test_archive_permissions(self):
+        import zipfile
+        with tempfile.TemporaryDirectory() as tmp:
+            for i, (name, mode) in enumerate([(release.BINARY, 0o100644), (release.BINARY, 0o104755),
+                                              ('data', 0o100755), ('data', 0o100666)]):
+                archive = Path(tmp) / f'{i}.zip'
+                with zipfile.ZipFile(archive, 'x') as z:
+                    x = zipfile.ZipInfo('Thoroughly.app/' + name)
+                    x.external_attr = mode << 16
+                    z.writestr(x, b'x')
+                with self.subTest(mode=mode), self.assertRaises(release.Blocked):
+                    release.check_zip(archive, {name: b'x'})
+            with self.assertRaises(release.Blocked):
+                release.check_mode(0o40777, directory=True)
+
+    def test_certificate_chain_root_team_and_both_markers_are_required(self):
+        import hashlib
+        import ssl
+        def cert(value):
+            return ssl.DER_cert_to_PEM_cert(value).encode()
+
+        leaf = hashlib.sha1(b'leaf').hexdigest().upper()
+        chain = cert(b'leaf') + cert(b'issuer') + cert(b'root')
+        valid = [cert(b'leaf'), chain, cert(b'root'), b'    OU=AAAAAAAAAA\n',
+                 b'    1.2.840.113635.100.6.1.13: critical', b'    1.2.840.113635.100.6.2.6:']
+        for index, bad in [(0, cert(b'other')), (1, chain.replace(cert(b'leaf'), cert(b'other'))),
+                           (2, cert(b'other')), (3, b'    OU=BBBBBBBBBB\n'),
+                           (4, b'    1.2.840.113635.100.6.1.130:'), (5, b'')]:
+            outputs = valid.copy()
+            outputs[index] = bad
+            with self.subTest(index=index), patch.dict(release.certified_leaf.__globals__,
+                    run=unittest.mock.Mock(side_effect=outputs)), self.assertRaises(release.Blocked):
+                release.certified_leaf(ROOT, leaf, self.team)
+        with patch.dict(release.certified_leaf.__globals__, run=unittest.mock.Mock(side_effect=valid)) as env:
+            release.certified_leaf(ROOT, leaf, self.team)
+            call = env['run'].call_args_list[1]
+            self.assertIn('offline', call.args)
+            self.assertIn('codeSign', call.args)
+            self.assertEqual(call.kwargs['data'], b'leaf')
+
+    def test_staging_rejects_directory_replacement_and_acl_grants(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp).resolve()
+            stage = parent / 'stage'
+            stage.mkdir(mode=0o700)
+            parent_id = release.private_directory(parent)
+            stage_id = release.private_directory(stage)
+            stage.rename(parent / 'original')
+            stage.mkdir(mode=0o700)
+            with self.assertRaisesRegex(release.Blocked, 'directory changed'):
+                release.publish_stage(parent, parent_id, stage, stage_id, parent / 'Submission')
+            self.assertFalse((parent / 'Submission').exists())
+            listing = SimpleNamespace(returncode=0, stderr=b'',
+                                      stdout=b'drwx------+ 2 501 20 64 Jan 1 .\n 0: group:everyone allow add_file')
+            with patch('subprocess.run', return_value=listing), self.assertRaisesRegex(release.Blocked, 'ACL'):
+                release.private_directory(stage)
+
+    def test_signing_uses_isolated_copy_and_detects_handoff_changes(self):
+        # Intercept every tool call. Only the two fixture copies use real ditto.
+        for changed in (False, True):
+            with self.subTest(changed=changed), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp).resolve()
+                unsigned, stage, work = (root / name for name in ('input', 'stage', 'work'))
+                for directory in (unsigned, stage, work):
+                    directory.mkdir(mode=0o700)
+                (unsigned / 'sample').write_bytes(b'original')
+                payload = {release.BINARY: b'original'}
+                actions = []
+
+                def read(app, *args, **kwargs):
+                    return {release.BINARY: (app / 'sample').read_bytes()}
+
+                def tool(cwd, name, *args):
+                    if name == '/usr/bin/ditto':
+                        release.run(cwd, name, *args)
+                        if changed and cwd == work and Path(args[-1]).parent == stage:
+                            (Path(args[-1]) / 'sample').write_bytes(b'changed')
+                    else:
+                        self.assertEqual(name, '/usr/bin/codesign')
+                        self.assertEqual(Path(args[-1]), work / 'Thoroughly.app')
+                        self.assertEqual(actions, ['revision', 'identity'])
+                        actions.append('simulate')
+                        (Path(args[-1]) / 'sample').write_bytes(b'signed fixture')
+
+                with patch.dict(release.sign_copy.__globals__, run=tool, inventory=read,
+                                verify=lambda app, _: ('0.1.0', read(app)),
+                                clean_revision=lambda _: actions.append('revision'),
+                                check_identity=lambda *a: actions.append('identity')), \
+                        patch('tempfile.mkdtemp', return_value=str(work)):
+                    args = (root, unsigned, root, '0.1.0', payload, self.revision, self.leaf,
+                            self.team, stage, release.private_directory(stage))
+                    if changed:
+                        with self.assertRaisesRegex(release.Blocked, 'signed copy changed'):
+                            release.sign_copy(*args)
+                        self.assertTrue(work.exists())
+                    else:
+                        result, digest = release.sign_copy(*args)
+                        self.assertEqual(result.parent, stage)
+                        self.assertEqual(digest, release.binding(self.revision, read(result)))
+                        self.assertFalse(work.exists())
+                self.assertEqual(read(unsigned), payload)
+
     def test_only_explicit_complete_request_can_reach_signing(self):
         sign = ['--sign-submission', self.revision, self.leaf, self.team, '/unused']
         for args in [sign[:-1], ['--sign', *sign[1:]], ['--package-stapled', *sign[1:]],
@@ -288,6 +413,7 @@ class DistributionChecks(unittest.TestCase):
     def test_native_zip_roundtrip_and_ticket_failure_prevents_checksum(self):
         import hashlib
         files = {release.BINARY: b'executable', release.SEAL: b'seal', release.TICKET: b'ticket'}
+        files['Contents/Info.plist'] = plistlib.dumps({'CFBundleVersion': '1'})
         expected = release.binding(self.revision, files)
 
         def verify(app, source, signed, stapled):
@@ -297,11 +423,19 @@ class DistributionChecks(unittest.TestCase):
         for reject in (True, False):
             with tempfile.TemporaryDirectory() as tmp:
                 stage = Path(tmp).resolve()
-                app = stage / 'Thoroughly.app'
+                app = stage / 'Submission/Thoroughly.app'
                 for name, data in files.items():
                     (app / name).parent.mkdir(parents=True, exist_ok=True)
                     (app / name).write_bytes(data)
                 (app / release.BINARY).chmod(0o755)
+                ticket = app / release.TICKET
+                submission = app.parent / 'Submission.zip'
+                ticket.unlink()
+                release.run(stage, '/usr/bin/ditto', '-c', '-k', '--keepParent', '--norsrc',
+                            str(app), str(submission))
+                ticket.write_bytes(files[release.TICKET])
+                with self.assertRaisesRegex(release.Blocked, 'ZIP payload'):
+                    release.check_submission(app, {**files, release.BINARY: b'other'})
                 signature = unittest.mock.Mock(side_effect=[None, release.Blocked('ticket') if reject else None])
                 with patch.dict(release.package.__globals__, verify=verify, signature=signature):
                     args = (stage, app, stage, 'requirement', self.revision, expected, True)
@@ -311,6 +445,7 @@ class DistributionChecks(unittest.TestCase):
                         self.assertFalse(list(stage.glob('*.sha256')))
                     else:
                         result = release.package(*args)
+                        self.assertEqual(result['build'], '1')
                         archive, = stage.glob('*.zip')
                         digest = hashlib.sha256(archive.read_bytes()).hexdigest()
                         self.assertEqual(result['zip_sha256'], digest)
