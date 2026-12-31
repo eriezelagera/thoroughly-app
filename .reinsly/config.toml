@@ -1,10 +1,11 @@
-# Git SHA-256 a9d1dd608f0b969f1f01fb48a91a71576e2a76bd0aca600e5387fb80f4c295d0
-# Offline SHA-256 d0ecd5b75a1ac4a162b368a0cbfc1c3ec269a827204cf61b39fb35612ba9ea0d
-schema_version = 1
+# Git SHA-256 c07de5dab2b86a0166e05b0f1049def4010770210187e3a29f487f5e574a4aa4
+# Offline SHA-256 e2e4104565e4b3b0b49b4d7cb69b74132b68645e713262d7a16117c85075f02e
+schema_version = 2
 profiles = ["apple"]
 continuity = { owner = "provider", checkpoint_dir = ".agents/local" }
 hooks = { session_start = false, pre_tool_use = false, post_tool_use = false, stop = false }
 session = { auto_title = false }
+enforcement = { tool_routing = "guide" }
 
 [tools]
 shell = { mode = "preferred", provider = "rtk" }
