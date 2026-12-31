@@ -1,15 +1,32 @@
-# Git SHA-256 3d186ceb89a6d03635ed6e8c87e300ff9b907f99110e26375429309438925ba1
-# Offline SHA-256 c66134028bc5b54559455b30a28799252255be0fa0d15c0177e4bca9b3fcd866
-schema_version = 1
+# Git SHA-256 8819a12c31703959382271a72b8d384eb67014d80ab6e85187a68fd3e0de97a8
+# Offline SHA-256 2f6d14aaf2db28f74acf196490d7247f4f431d39040a6887bb5db1c60bf315ad
+schema_version = 2
 profiles = ["apple"]
-continuity = { owner = "none", checkpoint_dir = ".agents/local" }
-hooks = { session_start = false, pre_tool_use = false, post_tool_use = false }
+continuity = { owner = "provider", checkpoint_dir = ".agents/local" }
+session = { auto_title = false }
+enforcement = { tool_routing = "guide" }
+
+[hooks]
+session_start = true
+pre_tool_use = true
+post_tool_use = true
+stop = false
+
+[hooks.session]
+presence = true
+
+[hooks.routing]
+shell = true
+markdown = true
+semantic = true
+logs = true
+apple = true
 
 [tools]
 shell = { mode = "preferred", provider = "rtk" }
 markdown = { mode = "preferred", provider = "mdq" }
 semantic = { mode = "preferred", provider = "serena" }
-context = { mode = "preferred", provider = "context-mode", optional_operations = [] }
+context = { mode = "preferred", provider = "context-mode" }
 
 [size]
 reference = 500

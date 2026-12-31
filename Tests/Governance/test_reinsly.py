@@ -7,7 +7,8 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-POLICY = tomllib.loads((ROOT / ".reinsly/config.toml").read_text())
+CONFIG = (ROOT / ".reinsly/config.toml").read_text()
+POLICY = tomllib.loads(CONFIG)
 INSTRUCTIONS = (ROOT / "AGENTS.md").read_text()
 
 
@@ -45,15 +46,54 @@ class ProjectRoutingTests(unittest.TestCase):
         role = tomllib.loads((ROOT / ".codex/agents/priority-reviewer.toml").read_text())
         self.assertEqual((role["model"], role["model_reasoning_effort"]), ("gpt-6.2-sol", "high"))
 
+    def test_reviewed_reader_and_guide_mode(self):
+        self.assertEqual(CONFIG.splitlines()[:2], [
+            "# Git SHA-256 8819a12c31703959382271a72b8d384eb67014d80ab6e85187a68fd3e0de97a8",
+            "# Offline SHA-256 2f6d14aaf2db28f74acf196490d7247f4f431d39040a6887bb5db1c60bf315ad",
+        ])
+        self.assertIs(type(POLICY["schema_version"]), int)
+        self.assertEqual(POLICY["schema_version"], 2)
+        self.assertEqual(POLICY["enforcement"]["tool_routing"], "guide")
+
+    def test_active_hooks_match_reviewed_advisory_policy(self):
+        expected = {
+            "session_start": True, "pre_tool_use": True, "post_tool_use": True, "stop": False,
+            "session": {"presence": True},
+            "routing": dict.fromkeys(("shell", "markdown", "semantic", "logs", "apple"), True),
+        }
+
+        def check_table(actual, contract):
+            self.assertEqual(actual.keys(), contract.keys())
+            for key, value in contract.items():
+                if isinstance(value, dict):
+                    check_table(actual[key], value)
+                else:
+                    self.assertIs(actual[key], value)
+
+        check_table(POLICY["hooks"], expected)
+        routing = (ROOT / "docs/agent/tool-routing.md").read_text()
+        section = routing.partition("## Shared hook policy")[2]
+        fixture = re.search(r"^```toml\n(.*?)^```$", section, re.M | re.S)
+        self.assertIsNotNone(fixture)
+        check_table(tomllib.loads(fixture.group(1)), {"hooks": expected})
+
     def test_no_second_event_or_continuity_owner(self):
-        self.assertEqual(POLICY["continuity"]["owner"], "none")
+        self.assertEqual(POLICY["continuity"]["owner"], "provider")
         self.assertEqual(POLICY["continuity"]["checkpoint_dir"], ".agents/local")
-        for event in ("session_start", "pre_tool_use", "post_tool_use"):
-            self.assertIs(POLICY["hooks"][event], False)
+        self.assertIs(POLICY["session"]["auto_title"], False)
         self.assertFalse((ROOT / ".codex/hooks.json").exists())
+        self.assertFalse((ROOT / ".codex/config.toml").exists(),
+                         "Review project overrides before relying on stock provider behavior")
         context = POLICY["tools"]["context"]
         self.assertEqual((context["provider"], context["mode"]), ("context-mode", "preferred"))
-        self.assertEqual(context["optional_operations"], [])
+        self.assertNotIn("optional_operations", context)
+
+    def test_capture_guard_precedes_checkpoint_access(self):
+        self.assertLess(INSTRUCTIONS.index("docs/agent/tool-routing.md"),
+                        INSTRUCTIONS.index("docs/agent/session-continuity.md"))
+        routing = (ROOT / "docs/agent/tool-routing.md").read_text()
+        self.assertIn("Verify capture and replay are off", routing)
+        self.assertIn("only sanitized public inputs", routing)
 
     def test_apple_profile_preserves_local_tool_preferences(self):
         self.assertEqual(POLICY["profiles"], ["apple"])
