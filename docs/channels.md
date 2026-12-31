@@ -42,7 +42,7 @@ Keep the Direct installation and its private journal. Reopen Direct for any unfi
 Run these checks as an ordinary user from the root of a trusted, reviewed commit on a Mac with Xcode selected. No Apple account or signing identity is needed.
 
 ```sh
-/usr/bin/python3 -I -B Tests/DirectRelease/test_direct_release.py -v
+/usr/bin/python3 -I -B -m unittest discover -s Tests/DirectRelease -p 'test_*.py' -v
 /usr/bin/python3 -I -B Scripts/direct_release.py
 ```
 
@@ -50,11 +50,18 @@ The first command tests the packaging checks with generated inputs. The second b
 
 The [rehearsal configuration](../Config/Distribution/DirectRehearsal.xcconfig) disables Xcode and linker signing for this build only. The verifier checks both architecture slices for signatures, coverage instrumentation and the deployment target. It checks the app identity, icons, privacy declarations, catalog, prompts and notices, then extracts the ZIP and compares the complete file inventory and contents.
 
-The app and ZIP are discarded. The reported SHA-256 identifies only that unsigned ZIP. Never launch, sign or distribute the rehearsal output. Use the release gates below for a separate distribution build.
+The app and ZIP are discarded. The report includes the commit, version and build.
+Its SHA-256 identifies only that unsigned ZIP. Never launch, sign or distribute the
+rehearsal output. Use the release gates below for a separate distribution build.
 
 ## Release gates
 
 ### Build and verify
+
+Check the **Core tests and Direct build** job on the exact public `main` commit.
+Confirm that the Core tests, Direct build, packaging tests and unsigned rehearsal
+all ran successfully. A green workflow with a skipped Mac job leaves this gate open.
+Match the rehearsal report to the intended version and build in `Config/Info.plist`.
 
 Use a clean checkout of the reviewed public commit. For Direct Release builds, pass `ENABLE_CODE_COVERAGE=NO CLANG_COVERAGE_MAPPING=NO` to `xcodebuild` so the settings also apply to package dependencies. An instrumented executable can overwrite `default.profraw` in its working directory. `Build.command` rejects LLVM profiling or coverage sections before staging the app.
 
@@ -67,6 +74,34 @@ Check both Apple silicon and Intel slices before signing a universal build. Test
 3. Package the stapled app in the universal ZIP and generate its SHA-256 file. Test the extracted app with Gatekeeper, a standard account, offline launch, upgrades and [recovery](recovery.md). A local ad hoc build cannot establish these results.
 4. After release approval, tag the exact public commit as `vX.Y.Z` and attach the verified ZIP and checksum to the matching GitHub Release. Verify the published tag and downloads independently. Use a new version for corrections.
 
+### Check the signing identity and notarization profile
+
+Use the approved certificate fingerprint (40 uppercase hexadecimal digits) and
+team ID (ten characters) for this read-only check on the release Mac.
+
+```sh
+/usr/bin/python3 -I -B Scripts/direct_release.py --check-identity "$leaf" "$team"
+```
+
+The check looks up a valid signing identity and verifies the public certificate
+chain locally against Apple system roots. It checks both Developer ID markers and
+the team. It cannot prove permission to use the private key or current online
+revocation status. Stop if the identity or a required certificate is unavailable.
+
+In Keychain Access, look for `com.apple.gke.notary.tool` in iCloud or Local Items.
+Confirm the profile label with the person who configured it. Never reveal or copy
+the password. See [Apple's notarytool guidance](https://developer.apple.com/documentation/technotes/tn3147-migrating-to-the-latest-notarization-tool).
+With permission to contact Apple, check the existing profile privately. This
+queries submission history and discards the response without uploading a file.
+
+```sh
+xcrun notarytool history --keychain-profile "$profile" --no-progress --output-format json >/dev/null
+```
+
+Require a successful exit and confirm that the profile belongs to the approved team.
+Keep diagnostics private. If the profile is missing or authentication fails, stop
+and arrange credential setup separately. Never put release credentials in CI.
+
 ### Local distribution stages
 
 Use the two explicit stages below only on a trusted Mac after the corresponding approval.
@@ -78,7 +113,8 @@ The default no-argument rehearsal stays disposable. Never sign its output or the
    of the valid Developer ID Application identity in a private release record. Check that
    the Mac can access the corresponding private key. Keep credentials out of Git, logs
    and shell arguments. Use an existing empty, user-owned folder outside the checkout
-   with mode 0700, no links, no shared writers and a physical absolute path. Keep this
+   with mode 0700, no links, no shared writers and a physical absolute path. The
+   directory checks reject inherited ACL grants and unsafe parent directories. Keep this
    folder and the release record under separate private custody.
 2. After **signing approval**, supply that reviewed commit, the 40 uppercase hex digits
    of the leaf certificate fingerprint, the ten-character team ID and the private folder.
@@ -91,14 +127,17 @@ The default no-argument rehearsal stays disposable. Never sign its output or the
 
    Save the printed `signed_payload` and `zip_sha256` independently. The first binds the
    revision and every signed file except the future ticket. Check the second against
-   `Submission/Submission.zip` immediately before submission. Keep the retained
+   `Submission/Submission.zip` immediately before submission. Preserve that original
+   ZIP alongside the app through final packaging. Keep the retained
    `Submission/Thoroughly.app` unchanged except for stapling. Check both architectures,
    launch and quit, coverage-file safety and recovery before advancing.
 3. After **upload approval**, submit only that verified submission ZIP with
    [Apple's notarization workflow](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow/)
    using the approved Keychain profile. Record the submission ID privately, require
-   acceptance and inspect the log for that submission. Staple the ticket to the retained
-   app and validate it. Stop on a mismatch, rejection, missing ticket or uncertain result.
+   acceptance and inspect the log for that submission. Match the log's job ID and
+   archive SHA-256 to the saved submission ID and `zip_sha256`. Review any issues.
+   Staple the ticket to the retained app and validate it. Stop on a mismatch,
+   rejection, missing ticket or uncertain result.
 4. After approval to package, use the original inputs and the independently saved
    `signed_payload` value. Never derive a replacement value from the app awaiting review.
 
@@ -107,20 +146,24 @@ The default no-argument rehearsal stays disposable. Never sign its output or the
      "$revision" "$leaf" "$team" "$folder" "$signed_payload"
    ```
 
-   The script checks the signature and ticket again after extraction. Keep the ZIP and
-   checksum together in `Distribution`. Recheck the checksum before testing and before
+   The script compares the signed files with the retained submission ZIP, allowing
+   only the ticket to be added. It checks the signature and ticket again after
+   extraction. Keep the ZIP and checksum together in `Distribution`.
+   Recheck the checksum before testing and before
    delivery. Complete the standard-account, Gatekeeper, offline, upgrade and recovery
    gates above, including denied, busy and protected targets with generated data.
    A successful local run still reports `distribution_ready=false` pending external review.
 
-On failure, preserve private `.pending-*` directories for reconciliation. Never submit
+The signing tool works on a separate private copy, then compares the signed files
+after transfer. On failure, preserve any private `.pending-*` output and the
+corresponding `DirectSign-*` temporary directory for reconciliation. Never submit
 partial outputs or overwrite earlier attempts. Use a fresh private folder for a new
 candidate. Keep the last working build, journal and protection rules available for
 [recovery](recovery.md). A source rollback cannot reverse a move to Trash.
 
 ### Privacy and rights
 
-Review [Apple’s required reason categories](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitypereasons) against actual uses in each build. The manifest covers timestamps for display, private storage and selected files, disk space display and app-only UserDefaults access for Direct’s on-device AI consent preference. Audit Direct catalog paths outside the container separately before any store submission. Revalidate [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/) sections 2.4.5, 2.5.2 and 4.7 as applicable. Never infer approval from a local build.
+Review [Apple’s required reason categories](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitypereasons) against actual uses in each build. The manifest covers timestamps for display, private storage and selected files, disk space display and app-only UserDefaults access. Direct uses preferences for review exclusions, keyboard shortcuts and on-device AI consent. Audit Direct catalog paths outside the container separately before any store submission. Revalidate [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/) sections 2.4.5, 2.5.2 and 4.7 as applicable. Never infer approval from a local build.
 
 Managed build workspaces are review-only. RepeatReset workspaces are excluded. Recognized temporary layouts supply safety constraints only. Leftover discovery excludes the app vendor and identifiers containing `home` across vendors. Keep these exclusions and their negative tests together.
 
