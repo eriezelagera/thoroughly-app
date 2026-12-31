@@ -9,6 +9,14 @@ on:
       - '**/.gitattributes'
       - '.github/workflows/ci.yml'
       - 'Build.command'
+      - 'Scripts/direct_release.py'
+      - 'Tests/DirectRelease/**'
+      # Root files included in the committed Direct packaging snapshot.
+      - 'Thoroughly.xctestplan'
+      - 'Fixture.xctestplan'
+      - 'LICENSE'
+      - 'THIRD_PARTY_NOTICES.md'
+      - 'BRANDING.md'
       - 'Config/**'
       - '!Config/**/*.[mM][dD]'
       - 'Thoroughly.xcodeproj/**'
@@ -17,8 +25,9 @@ on:
       - 'Thoroughly/**'
       - 'Packages/ThoroughlyCore/**'
       - '!Packages/ThoroughlyCore/**/*.[mM][dD]'
-      # SwiftPM copies this entire directory, including Markdown.
+      # SwiftPM copies both resource directories in full, including Markdown.
       - 'Packages/ThoroughlyCore/Sources/ThoroughlyCore/Plugins/builtin/**'
+      - 'Packages/ThoroughlyCore/Sources/ThoroughlyCore/Intelligence/Prompts/**'
       - 'Plugins/**/*.json'
 
 permissions:
@@ -51,10 +60,14 @@ jobs:
           diff=(git --glob-pathspecs diff --quiet --no-renames "$BASE_SHA" "$GITHUB_SHA" --)
           if "${diff[@]}" \
             '**/.gitattributes' .github/workflows/ci.yml Build.command 'Config/**' 'Thoroughly.xcodeproj/**' \
+            Scripts/direct_release.py 'Tests/DirectRelease/**' Thoroughly.xctestplan Fixture.xctestplan \
+            LICENSE THIRD_PARTY_NOTICES.md BRANDING.md \
             'Thoroughly/**' 'Packages/ThoroughlyCore/**' 'Plugins/**/*.json' \
             ':(exclude)Config/**/*.[mM][dD]' ':(exclude)Thoroughly.xcodeproj/**/*.[mM][dD]' \
             ':(exclude)Packages/ThoroughlyCore/**/*.[mM][dD]' &&
-            "${diff[@]}" 'Packages/ThoroughlyCore/Sources/ThoroughlyCore/Plugins/builtin/**'; then
+            "${diff[@]}" \
+              'Packages/ThoroughlyCore/Sources/ThoroughlyCore/Plugins/builtin/**' \
+              'Packages/ThoroughlyCore/Sources/ThoroughlyCore/Intelligence/Prompts/**'; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -77,6 +90,11 @@ jobs:
           xcodebuild -version
           swift --version
 
+      - name: Test Direct packaging checks
+        run: |
+          test -s Tests/DirectRelease/test_direct_release.py
+          /usr/bin/python3 -I -B -m unittest discover -s Tests/DirectRelease -p 'test_*.py' -v
+
       - name: Run Core tests with live probes disabled
         run: |
           env -u THOROUGHLY_TRASH_TEST -u THOROUGHLY_ACTIVITY_TEST -u THOROUGHLY_SYNTHETIC_AFM \
@@ -87,3 +105,6 @@ jobs:
           ./Build.command --build-only
           plutil -lint dist/Thoroughly.app/Contents/Info.plist
           plutil -lint dist/Thoroughly.app/Contents/Resources/PrivacyInfo.xcprivacy
+
+      - name: Rehearse unsigned universal Direct packaging
+        run: /usr/bin/python3 -I -B Scripts/direct_release.py
