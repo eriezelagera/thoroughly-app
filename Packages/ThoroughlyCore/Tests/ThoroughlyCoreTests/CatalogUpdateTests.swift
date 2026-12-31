@@ -20,6 +20,9 @@ extension SignedSample {
     }
 }
 
+// Revocation fixtures wait synchronously for async work under a held policy lease.
+// Keep those waits from competing for the same worker pool across cases.
+@Suite(.serialized)
 struct CatalogUpdateTests {
     private let sample = SignedSample()
     private func fixture(_ test: (URL, URL, PluginStore) async throws -> Void) async throws {

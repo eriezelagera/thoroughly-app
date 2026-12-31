@@ -3,6 +3,9 @@ import os
 import Testing
 @testable import ThoroughlyCore
 
+// These fixtures deliberately hold worker queues and journal leases across deadlines.
+// Run them one at a time while the other Core suites continue in parallel.
+@Suite(.serialized)
 struct PackageInspectionTests {
     typealias Action = PackageInspection.Action
     typealias Failure = PackageInspection.Failure
