@@ -46,33 +46,36 @@ class ProjectRoutingTests(unittest.TestCase):
         role = tomllib.loads((ROOT / ".codex/agents/priority-reviewer.toml").read_text())
         self.assertEqual((role["model"], role["model_reasoning_effort"]), ("gpt-6.2-sol", "high"))
 
-    def test_reviewed_reader_and_explicit_opt_out(self):
+    def test_reviewed_reader_and_guide_mode(self):
         self.assertEqual(CONFIG.splitlines()[:2], [
-            "# Git SHA-256 c07de5dab2b86a0166e05b0f1049def4010770210187e3a29f487f5e574a4aa4",
-            "# Offline SHA-256 e2e4104565e4b3b0b49b4d7cb69b74132b68645e713262d7a16117c85075f02e",
+            "# Git SHA-256 8819a12c31703959382271a72b8d384eb67014d80ab6e85187a68fd3e0de97a8",
+            "# Offline SHA-256 2f6d14aaf2db28f74acf196490d7247f4f431d39040a6887bb5db1c60bf315ad",
         ])
         self.assertIs(type(POLICY["schema_version"]), int)
         self.assertEqual(POLICY["schema_version"], 2)
         self.assertEqual(POLICY["enforcement"]["tool_routing"], "guide")
-        self.assertEqual(set(POLICY["hooks"]), {"session_start", "pre_tool_use", "post_tool_use", "stop"})
-        for enabled in POLICY["hooks"].values():
-            self.assertIs(enabled, False)
 
-    def test_future_trial_is_advisory_and_bounded(self):
-        routing = (ROOT / "docs/agent/tool-routing.md").read_text()
-        section = routing.partition("## Shared hook readiness")[2]
-        fixture = re.search(r"^```toml\n(.*?)^```$", section, re.M | re.S)
-        self.assertIsNotNone(fixture)
-        trial = tomllib.loads(fixture.group(1))
-        self.assertEqual(trial, {"hooks": {
+    def test_active_hooks_match_reviewed_advisory_policy(self):
+        expected = {
             "session_start": True, "pre_tool_use": True, "post_tool_use": True, "stop": False,
             "session": {"presence": True},
             "routing": dict.fromkeys(("shell", "markdown", "semantic", "logs", "apple"), True),
-        }})
-        for table in (trial["hooks"], trial["hooks"]["session"], trial["hooks"]["routing"]):
-            for value in table.values():
-                if not isinstance(value, dict):
-                    self.assertIs(type(value), bool)
+        }
+
+        def check_table(actual, contract):
+            self.assertEqual(actual.keys(), contract.keys())
+            for key, value in contract.items():
+                if isinstance(value, dict):
+                    check_table(actual[key], value)
+                else:
+                    self.assertIs(actual[key], value)
+
+        check_table(POLICY["hooks"], expected)
+        routing = (ROOT / "docs/agent/tool-routing.md").read_text()
+        section = routing.partition("## Shared hook policy")[2]
+        fixture = re.search(r"^```toml\n(.*?)^```$", section, re.M | re.S)
+        self.assertIsNotNone(fixture)
+        check_table(tomllib.loads(fixture.group(1)), {"hooks": expected})
 
     def test_no_second_event_or_continuity_owner(self):
         self.assertEqual(POLICY["continuity"]["owner"], "provider")
