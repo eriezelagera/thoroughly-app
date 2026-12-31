@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "version": "1.0.0",
+  "explain": "Explain likely purpose and rebuilding impact.",
+  "classify": "Classify the item.",
+  "discover": "Find possible relationships and suggest a category for this item.",
+  "instructions": "Explain these files in plain English using only the supplied terms.\nWrite one short sentence per field. End each with a period.\nPurpose: {{purposeGuide}}\nImpact: {{impactGuide}}\nAge is modification time only. Never infer last use, name an app or folder, give cleanup\nadvice or claim safety. No numbers or markup.",
+  "purposeGuide": "Start with \"{{start}} {{resource}}\" and end with \"{{benefit}}\" without a comma.",
+  "impactGuide": "Start with \"{{recovery}}\" and describe a possible delay such as \"may take time\".",
+  "interpretation": "Choose the interpretation supported by the supplied category. A web category indicates\ncached website resources that may need to download again. It says nothing about sign-ins,\ncookies or browsing history. Render and thumbnail patterns can be related previews.\nPreviews and build files may take time to regenerate. Size and age never establish purpose.\nChoose uncertainty if evidence is insufficient. Never infer last use or recommend actions."
+}

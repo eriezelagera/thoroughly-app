@@ -6,6 +6,7 @@ import Foundation
 /// Fixed package paths only. Each consumer independently pins its reviewed bytes.
 enum CoreResource: String {
     case catalog = "builtin/catalog.json"
+    case prompts = "Prompts/v1.json"
     private final class Anchor: NSObject {}
 
     /// Bundle.module traps on missing data and can search the build directory.

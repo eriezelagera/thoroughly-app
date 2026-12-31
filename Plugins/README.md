@@ -102,6 +102,12 @@ print(len(documents), "bundled plugins and", len(cases), "schema cases passed")
 PY
 ```
 
+## Apple Intelligence prompt revisions
+
+The app ships [versioned prompts](../Packages/ThoroughlyCore/Sources/ThoroughlyCore/Intelligence/Prompts/v1.json) for classification, discovery and explanations. Plugins cannot override them. The schema version identifies the resource format. The text version changes independently of the plugin catalog.
+
+When you change the wording, update the text version and the SHA-256 digest in `InsightPrompts`. Review the rendered requests in `VersionedResourcesTests`. Keep substitutions limited to the app’s category and format vocabulary. If verification fails, the on-device provider becomes unavailable. Offline scanning and catalog validation continue independently.
+
 ## Plugin labels and licensing
 
 **Built-in** is reserved for reviewed apps included with macOS. **Thoroughly** identifies project rules for optional apps and tools, including Xcode and Steam. **Community** identifies catalog contributions. **Personal** identifies your own or imported plugins. Labels and list visibility never authorize a move.

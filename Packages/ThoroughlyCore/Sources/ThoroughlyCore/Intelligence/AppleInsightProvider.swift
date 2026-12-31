@@ -8,6 +8,7 @@ public struct AppleInsightProvider: InsightProvider {
     public init() {}
 
     public var unavailable: InsightFailure? {
+        guard InsightPrompts.bundled != nil else { return .unavailable }
         #if canImport(FoundationModels) && compiler(>=6.2)
         if #available(macOS 26, *) {
             let model = SystemLanguageModel.default
@@ -27,6 +28,7 @@ public struct AppleInsightProvider: InsightProvider {
         #if canImport(FoundationModels) && compiler(>=6.2)
         if #available(macOS 26, *) {
             if let unavailable { throw unavailable }
+            guard let prompts = InsightPrompts.bundled else { throw InsightFailure.unavailable }
             try Task.checkCancellation()
             do {
                 if input.task == .explain && !input.usesPluginChoices {
@@ -47,13 +49,8 @@ public struct AppleInsightProvider: InsightProvider {
                     .init(name: "interpretation", schema: option)
                 ]), dependencies: [])
                 try Task.checkCancellation()
-                let session = LanguageModelSession(model: SystemLanguageModel.default, tools: [], instructions: """
-                    Choose the interpretation supported by the supplied category. A web category indicates
-                    cached website resources that may need to download again. It says nothing about sign-ins,
-                    cookies or browsing history. Render and thumbnail patterns can be related previews.
-                    Previews and build files may take time to regenerate. Size and age never establish purpose.
-                    Choose uncertainty if evidence is insufficient. Never infer last use or recommend actions.
-                    """)
+                let session = LanguageModelSession(model: SystemLanguageModel.default, tools: [],
+                                                   instructions: Instructions(prompts.interpretation))
                 let output = try await session.respond(to: input.prompt, schema: schema).content
                 try Task.checkCancellation()
                 guard let code = try? output.value(String.self, forProperty: "interpretation"), let proposal = choices[code]
