@@ -1,4 +1,4 @@
-"""Build and discard an unsigned Direct ZIP from a trusted, reviewed Git revision."""
+"""Rehearse by default. Distribution stages require separate, explicit approval."""
 
 import hashlib
 import json
@@ -22,6 +22,8 @@ IDENTIFIER = 'com.prgrnnr.Thoroughly'
 CORE = 'ThoroughlyCore_ThoroughlyCore.bundle/Contents/'
 RESOURCES = 'Contents/Resources/'
 BINARY = 'Contents/MacOS/Thoroughly'
+SEAL = 'Contents/_CodeSignature/CodeResources'
+TICKET = 'Contents/CodeResources'
 ARCHS = {'arm64', 'x86_64'}
 # Also apply to Swift package dependencies, independent of scheme defaults.
 COVERAGE_OFF = ('ENABLE_CODE_COVERAGE=NO', 'CLANG_COVERAGE_MAPPING=NO')
@@ -152,7 +154,7 @@ def privacy(raw, approved):
     } and raw['NSPrivacyTracking'] is False, 'privacy declaration needs review')
 
 
-def executable(app):
+def executable(app, signed=False):
     path = str(app / BINARY)
     require(set(run(app, '/usr/bin/lipo', '-archs', path).decode().split()) == ARCHS,
             'missing or unexpected architecture')
@@ -160,11 +162,11 @@ def executable(app):
         commands = run(app, '/usr/bin/otool', '-arch', arch, '-l', path)
         require(b'__llvm_prf' not in commands and b'__llvm_cov' not in commands,
                 'unexpected LLVM profiling instrumentation')
-        require(b'LC_CODE_SIGNATURE' not in commands and b'LC_BUILD_VERSION' in commands
+        require((b'LC_CODE_SIGNATURE' in commands) == signed and b'LC_BUILD_VERSION' in commands
                 and re.findall(rb'\bminos (\S+)', commands) == [b'14.0'], 'signature or OS mismatch')
 
 
-def inventory(app, with_notices):
+def inventory(app, with_notices, signed=False, stapled=False):
     names = {'Contents/Info.plist', 'Contents/PkgInfo', BINARY}
     names.update(RESOURCES + name for name in (
         'AppIcon.icns', 'Assets.car', 'en.lproj/Localizable.strings', 'PrivacyInfo.xcprivacy',
@@ -172,6 +174,10 @@ def inventory(app, with_notices):
         CORE + 'Info.plist', CORE + 'Resources/builtin/catalog.json', CORE + 'Resources/Prompts/v1.json'))
     if with_notices:
         names.update(RESOURCES + 'Notices/' + name for name in NOTICES)
+    if signed:
+        names.add(SEAL)
+    if stapled:
+        names.add(TICKET)
     dirs = {str(p) for name in names for p in Path(name).parents}
     require(stat.S_ISDIR(app.lstat().st_mode), 'invalid bundle')
     found = {}
@@ -208,9 +214,9 @@ def check_metadata(files, source):
         require(not any(marker in data for marker in markers), 'private metadata in package')
 
 
-def verify(app, source):
-    files = inventory(app, True)
-    executable(app)
+def verify(app, source, signed=False, stapled=False):
+    files = inventory(app, True, signed, stapled)
+    executable(app, signed)
     assets = json.loads(run(app, '/usr/bin/xcrun', 'assetutil', '--info',
                             str(app / RESOURCES / 'Assets.car')))
     icons = [(x['PixelWidth'], x['PixelHeight'], x['Scale']) for x in assets
@@ -240,10 +246,11 @@ def verify(app, source):
     return version, files
 
 
-def rehearse(root):
+def prepare(root, revision=None):
     source = root / 'Source'
     source.mkdir()
     head = snapshot(source)
+    require(revision is None or head == revision, 'unexpected revision')
     app = build(source, root / 'Build')
     inventory(app, False)
     executable(app)
@@ -255,6 +262,11 @@ def rehearse(root):
         with (notices / name).open('xb') as f:
             f.write((source / name).read_bytes())
     version, payload = verify(app, source)
+    return head, app, source, version, payload
+
+
+def rehearse(root):
+    head, app, source, version, payload = prepare(root)
     archive = root / ('Thoroughly-' + version + '-UNSIGNED-REHEARSAL.zip')
     # This writer is for unsigned inspection only. A signed bundle needs a new packaging pass.
     with zipfile.ZipFile(archive, 'x') as z:
@@ -272,12 +284,151 @@ def rehearse(root):
                 distribution_ready=False)
 
 
+def clean_revision(revision):
+    require(re.fullmatch(r'[0-9a-f]{64}', revision)
+            and git('rev-parse', 'HEAD').decode().strip() == revision
+            and not git('status', '--porcelain', '--untracked-files=all'), 'reviewed clean commit required')
+    check_input(ROOT, 'Scripts/direct_release.py', git('show', revision + ':Scripts/direct_release.py'))
+
+
+def signer(leaf, team):
+    require(re.fullmatch(r'[A-F0-9]{40}', leaf) and re.fullmatch(r'[A-Z0-9]{10}', team),
+            'expected full certificate fingerprint and team')
+    return ('=anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists'
+            ' and certificate leaf[field.1.2.840.113635.100.6.1.13] exists'
+            f' and certificate leaf = H"{leaf}" and certificate leaf[subject.OU] = "{team}"'
+            f' and identifier "{IDENTIFIER}"')
+
+
+def signature(app, requirement, stapled):
+    tool = '/usr/bin/codesign'
+    run(app, tool, '--verify', '--strict', '--all-architectures', '-R', requirement, str(app))
+    for arch in sorted(ARCHS):
+        display = (tool, '--display', '--arch', arch)
+        details = run(app, *display, '-vvv', str(app))
+        require(re.search(rb'^CodeDirectory .*flags=0x10000\(runtime\)', details, re.M)
+                and re.search(rb'^Timestamp=.+$', details, re.M)
+                and b'Authority=Developer ID Application:' in details, 'invalid distribution signature')
+        # codesign emits a diagnostic on stderr even for an empty entitlement set.
+        result = subprocess.run([*display, '--entitlements', '-', str(app)], cwd=app, env=ENV,
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        require(result.returncode == 0 and not result.stdout, 'unexpected entitlements or display error')
+    if stapled:
+        run(app, '/usr/bin/xcrun', 'stapler', 'validate', str(app))
+
+
+def binding(revision, files):
+    # Stapling may add only the ticket. Pin the entire signed executable and seal.
+    hashes = {name: hashlib.sha256(data).hexdigest() for name, data in files.items() if name != TICKET}
+    return hashlib.sha256(json.dumps([revision, hashes], sort_keys=True).encode()).hexdigest()
+
+
+def check_zip(archive, files):
+    expected = {'Thoroughly.app/' + name: data for name, data in files.items()}
+    dirs = {str(p) + '/' for name in expected for p in Path(name).parents if p != Path('.')}
+    with zipfile.ZipFile(archive) as z:
+        seen = set()
+        for entry in z.infolist():
+            name = entry.filename
+            mode = entry.external_attr >> 16
+            require(name == entry.orig_filename and name not in seen, 'duplicate or unsafe ZIP member')
+            seen.add(name)
+            if entry.is_dir():
+                require(name in dirs and stat.S_ISDIR(mode) and not entry.file_size, 'invalid ZIP directory')
+            else:
+                require(name in expected and stat.S_ISREG(mode)
+                        and entry.file_size == len(expected[name]) and z.read(entry) == expected[name],
+                        'invalid ZIP payload')
+        require(expected.keys() <= seen, 'incomplete ZIP')
+
+
+def package(stage, app, source, requirement, revision, expected, final):
+    version, files = verify(app, source, True, final)
+    require(binding(revision, files) == expected, 'signed handoff mismatch')
+    signature(app, requirement, final)
+    name = f'Thoroughly-{version}-macOS-universal.zip' if final else 'Submission.zip'
+    archive = stage / name
+    run(stage, '/usr/bin/ditto', '-c', '-k', '--keepParent', '--norsrc', str(app), str(archive))
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    check_zip(archive, files)
+    with tempfile.TemporaryDirectory(dir=stage) as tmp:
+        extracted = Path(tmp) / 'Thoroughly.app'
+        run(stage, '/usr/bin/ditto', '-x', '-k', str(archive), tmp)
+        require(list(Path(tmp).iterdir()) == [extracted]
+                and verify(extracted, source, True, final) == (version, files), 'signed ZIP mismatch')
+        signature(extracted, requirement, final)
+    require(hashlib.sha256(archive.read_bytes()).hexdigest() == digest, 'archive changed')
+    if final:
+        with (stage / (name + '.sha256')).open('x') as f:
+            f.write(f'{digest}  {name}\n')
+    return dict(version=version, revision=revision, signed_payload=expected, zip_sha256=digest,
+                stapled=final, distribution_ready=False)
+
+
+def private_directory(folder):
+    info = folder.lstat()
+    require(folder.is_absolute() and folder.resolve(strict=True) == folder
+            and stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid()
+            and stat.S_IMODE(info.st_mode) == 0o700 and ROOT not in (folder, *folder.parents),
+            'use a private directory outside the checkout')
+
+
+def distribute(root, args):
+    final = args[0] == '--package-stapled'
+    require((final and len(args) == 6) or (args[0] == '--sign-submission' and len(args) == 5),
+            'invalid distribution stage or arguments')
+    _, revision, leaf, team, folder = args[:5]
+    requirement = signer(leaf, team)
+    clean_revision(revision)
+    parent = Path(folder)
+    private_directory(parent)
+    destination = parent / ('Distribution' if final else 'Submission')
+    require(not os.path.lexists(destination), 'destination exists')
+    if final:
+        expected = args[5]
+        require(re.fullmatch(r'[0-9a-f]{64}', expected), 'signed payload digest required')
+        private_directory(parent / 'Submission')
+        app = parent / 'Submission/Thoroughly.app'
+        source = root / 'Source'
+        source.mkdir()
+        require(snapshot(source) == revision, 'revision moved')
+    else:
+        require(not any(parent.iterdir()), 'signing requires an empty private directory')
+        identities = run(root, '/usr/bin/security', 'find-identity', '-v', '-p', 'codesigning')
+        pattern = rf'^\s*\d+\) {leaf} "Developer ID Application: .+ \({team}\)"\s*$'
+        require(len(re.findall(pattern.encode(), identities, re.M)) == 1, 'valid identity unavailable')
+        _, unsigned, source, version, payload = prepare(root, revision)
+    # Keep partial work in private custody on failure, including any signed app.
+    stage = Path(tempfile.mkdtemp(dir=parent, prefix='.pending-'))
+    if not final:
+        app = stage / 'Thoroughly.app'
+        run(stage, '/usr/bin/ditto', '--norsrc', str(unsigned), str(app))
+        require(verify(app, source) == (version, payload), 'unsigned copy changed')
+        clean_revision(revision)
+        run(stage, '/usr/bin/codesign', '--sign', leaf, '--timestamp', '--options', 'runtime', str(app))
+        files = inventory(app, True, signed=True)
+        require(all(files[k] == v for k, v in payload.items() if k != BINARY), 'signed resources changed')
+        expected = binding(revision, files)
+    report = package(stage, app, source, requirement, revision, expected, final)
+    clean_revision(revision)
+    # macOS renamex_np with RENAME_EXCL publishes the complete directory without replacement.
+    import ctypes
+    rename = ctypes.CDLL(None).renamex_np
+    rename.argtypes = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint)
+    require(rename(os.fsencode(stage), os.fsencode(destination), 0x00000004) == 0, 'cannot stage output')
+    return report
+
+
+def dispatch(root, args):
+    return distribute(root, args) if args else rehearse(root)
+
+
 def main():
-    require(sys.flags.isolated and len(sys.argv) == 1 and os.getuid() == os.geteuid() != 0,
-            'run with python3 -I as an ordinary user and no arguments')
+    require(sys.flags.isolated and os.getuid() == os.geteuid() != 0,
+            'run with python3 -I as an ordinary user')
     os.umask(0o077)
     with tempfile.TemporaryDirectory(prefix='DirectCheck-', dir='/private/tmp') as folder:
-        report = rehearse(Path(folder))
+        report = dispatch(Path(folder), sys.argv[1:])
     print(json.dumps(report, sort_keys=True))
 
 

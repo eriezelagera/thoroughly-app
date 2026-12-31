@@ -67,6 +67,57 @@ Check both Apple silicon and Intel slices before signing a universal build. Test
 3. Package the stapled app in the universal ZIP and generate its SHA-256 file. Test the extracted app with Gatekeeper, a standard account, offline launch, upgrades and [recovery](recovery.md). A local ad hoc build cannot establish these results.
 4. After release approval, tag the exact public commit as `vX.Y.Z` and attach the verified ZIP and checksum to the matching GitHub Release. Verify the published tag and downloads independently. Use a new version for corrections.
 
+### Local distribution stages
+
+Use the two explicit stages below only on a trusted Mac after the corresponding approval.
+The default no-argument rehearsal stays disposable. Never sign its output or the local
+`dist` build. Neither distribution command submits a file to Apple or publishes a release.
+
+1. Review the script and match the clean public commit to successful CI. Record the full
+   commit ID, bundle version and build, approved team ID and the **certificate** fingerprint
+   of the valid Developer ID Application identity in a private release record. Check that
+   the Mac can access the corresponding private key. Keep credentials out of Git, logs
+   and shell arguments. Use an existing empty, user-owned folder outside the checkout
+   with mode 0700, no links, no shared writers and a physical absolute path. Keep this
+   folder and the release record under separate private custody.
+2. After **signing approval**, supply that reviewed commit, the 40 uppercase hex digits
+   of the leaf certificate fingerprint, the ten-character team ID and the private folder.
+   This builds again, stages the notices and uses the signing key and Apple timestamp service.
+
+   ```sh
+   /usr/bin/python3 -I -B Scripts/direct_release.py --sign-submission \
+     "$revision" "$leaf" "$team" "$folder"
+   ```
+
+   Save the printed `signed_payload` and `zip_sha256` independently. The first binds the
+   revision and every signed file except the future ticket. Check the second against
+   `Submission/Submission.zip` immediately before submission. Keep the retained
+   `Submission/Thoroughly.app` unchanged except for stapling. Check both architectures,
+   launch and quit, coverage-file safety and recovery before advancing.
+3. After **upload approval**, submit only that verified submission ZIP with
+   [Apple's notarization workflow](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow/)
+   using the approved Keychain profile. Record the submission ID privately, require
+   acceptance and inspect the log for that submission. Staple the ticket to the retained
+   app and validate it. Stop on a mismatch, rejection, missing ticket or uncertain result.
+4. After approval to package, use the original inputs and the independently saved
+   `signed_payload` value. Never derive a replacement value from the app awaiting review.
+
+   ```sh
+   /usr/bin/python3 -I -B Scripts/direct_release.py --package-stapled \
+     "$revision" "$leaf" "$team" "$folder" "$signed_payload"
+   ```
+
+   The script checks the signature and ticket again after extraction. Keep the ZIP and
+   checksum together in `Distribution`. Recheck the checksum before testing and before
+   delivery. Complete the standard-account, Gatekeeper, offline, upgrade and recovery
+   gates above, including denied, busy and protected targets with generated data.
+   A successful local run still reports `distribution_ready=false` pending external review.
+
+On failure, preserve private `.pending-*` directories for reconciliation. Never submit
+partial outputs or overwrite earlier attempts. Use a fresh private folder for a new
+candidate. Keep the last working build, journal and protection rules available for
+[recovery](recovery.md). A source rollback cannot reverse a move to Trash.
+
 ### Privacy and rights
 
 Review [Apple’s required reason categories](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitypereasons) against actual uses in each build. The manifest covers timestamps for display, private storage and selected files, disk space display and app-only UserDefaults access for Direct’s on-device AI consent preference. Audit Direct catalog paths outside the container separately before any store submission. Revalidate [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/) sections 2.4.5, 2.5.2 and 4.7 as applicable. Never infer approval from a local build.
