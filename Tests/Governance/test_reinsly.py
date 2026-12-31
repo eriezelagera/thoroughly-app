@@ -48,8 +48,8 @@ class ProjectRoutingTests(unittest.TestCase):
 
     def test_reviewed_reader_and_guide_mode(self):
         self.assertEqual(CONFIG.splitlines()[:2], [
-            "# Git SHA-256 8819a12c31703959382271a72b8d384eb67014d80ab6e85187a68fd3e0de97a8",
-            "# Offline SHA-256 2f6d14aaf2db28f74acf196490d7247f4f431d39040a6887bb5db1c60bf315ad",
+            "# Git SHA-256 783afe5ee1028db096577d708257bc52e6662098cee2ace1e4aba7448e0e8975",
+            "# Offline SHA-256 aee0e4bd670c3d60e339f9e849a5bb5c6680bb0e0b6874d4afaee99f8e9ecbcb",
         ])
         self.assertIs(type(POLICY["schema_version"]), int)
         self.assertEqual(POLICY["schema_version"], 2)
