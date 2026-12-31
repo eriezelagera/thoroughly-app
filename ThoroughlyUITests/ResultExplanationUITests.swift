@@ -173,7 +173,13 @@ final class ResultExplanationUITests: FixtureTestCase {
         XCTAssertTrue(generate.waitForExistence(timeout: 5))
         let result = app.descendants(matching: .any).matching(identifier: "insight.annotation")
         XCTAssertEqual(result.count, 0)
-        generate.click()
+        // The offline explanation can push the action below the inspector's viewport.
+        let inspector = app.windows["review"].sheets.firstMatch.scrollViews.firstMatch
+        XCTAssertTrue(inspector.waitForExistence(timeout: 5))
+        if generate.frame.maxY > inspector.frame.maxY {
+            inspector.scroll(byDeltaX: 0, deltaY: -200)
+        }
+        clickFixtureControl(generate, in: app)
         XCTAssertTrue(result.firstMatch.waitForExistence(timeout: 6))
         XCTAssertEqual(result.count, 1)
         let annotation = result.firstMatch
