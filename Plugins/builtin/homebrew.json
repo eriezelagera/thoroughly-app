@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "id": "thoroughly.homebrew",
+  "version": "1.0.0",
+  "minimumHostVersion": "0.1.0",
+  "name": "Homebrew",
+  "detection": {
+    "type": "executable",
+    "tool": "brew"
+  },
+  "operations": {
+    "locate": {
+      "capability": "manager.resolve-directory",
+      "operationVersion": 1,
+      "arguments": [
+        "--cache"
+      ]
+    },
+    "preview": {
+      "capability": "manager.preview-cleanup",
+      "operationVersion": 1,
+      "arguments": [
+        "cleanup",
+        "--dry-run"
+      ],
+      "environment": {
+        "HOMEBREW_NO_AUTOREMOVE": "1"
+      }
+    },
+    "cleanup": {
+      "capability": "manager.cleanup",
+      "operationVersion": 1,
+      "arguments": [
+        "cleanup"
+      ],
+      "environment": {
+        "HOMEBREW_NO_AUTOREMOVE": "1"
+      }
+    }
+  },
+  "rules": {
+    "brew-downloads": {
+      "name": "Homebrew downloads",
+      "discovery": {
+        "root": "home",
+        "components": [
+          "Library",
+          "Caches",
+          "Homebrew"
+        ],
+        "operation": "locate",
+        "append": [
+          "downloads"
+        ]
+      },
+      "validation": {
+        "profile": "digest-files",
+        "suffixes": [
+          "tar.gz",
+          "tar.bz2",
+          "tar.xz",
+          "tar.zst",
+          "zip",
+          "tgz",
+          "dmg",
+          "pkg",
+          "bottle_manifest.json"
+        ]
+      },
+      "preview": {
+        "operation": "preview",
+        "type": "dry-run"
+      },
+      "cleanup": {
+        "operation": "cleanup",
+        "scope": "installation",
+        "recovery": "unavailable"
+      },
+      "note": "Cached installers only. Homebrew may recreate download links later.",
+      "purpose": "Stores downloaded Homebrew installers.",
+      "impact": "Future installs may need another download."
+    }
+  },
+  "package": {
+    "processes": [
+      "brew",
+      "ruby"
+    ],
+    "payload": "cache",
+    "inspectionProcesses": [],
+    "scopeNote": "Only the downloads folder was measured. Homebrew hasn’t confirmed the cache location.",
+    "confidence": "High · Homebrew download names",
+    "warning": "Preview first. Cleanup can remove old package versions, logs and downloads outside this folder. This command keeps unused dependencies.",
+    "disposition": "legacyFolder"
+  }
+}

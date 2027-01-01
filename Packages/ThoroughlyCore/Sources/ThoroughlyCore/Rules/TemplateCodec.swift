@@ -5,7 +5,7 @@ public extension PluginDocument {
     static func draft(example: Bool = false) -> Self {
         let name = example ? "Paper Studio" : ""
         let bundle = example ? "com.paperstudio.mac" : ""
-        return Self(schemaVersion: 1, id: "personal.p" + UUID().uuidString.lowercased(),
+        return Self(schemaVersion: 1, id: "p" + UUID().uuidString.lowercased(),
                     version: "1.0.0", name: name, minimumOS: nil, maximumOS: nil, mode: .standard,
                     application: .init(bundleID: bundle, minimumVersion: nil, maximumVersion: nil),
                     rules: [example ? .init(id: "pages", label: "Page thumbnails",

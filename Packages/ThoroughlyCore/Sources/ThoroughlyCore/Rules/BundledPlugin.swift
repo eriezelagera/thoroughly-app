@@ -106,17 +106,17 @@ struct BundledPlugin: Codable, Sendable {
         // Independently pin existing semantics, including ALL native inspection grants.
         // Reapproving catalog bytes cannot promote an extension or rebind a legacy rule.
         let legacy = 11
-        guard catalog.schemaVersion == 3, catalog.version == "1.0.0",
+        guard catalog.schemaVersion == 1, catalog.version == "1.0.0",
               catalog.plugins.count == catalog.approvals.count, catalog.plugins.count >= legacy,
               try fingerprint(Array(catalog.approvals.prefix(legacy))) ==
-                "6b9caa338dbd48eac67e73cca3f03d711091c7320b76722794f81c8a6f2fc941"
+                "d3121f0454bf8e495f613acce68ff143d6b74fd4fa4b0d7488645403b143fde2"
         else { throw PluginIssue("approvals") }
         var ids = Set<String>(), keys = Set<String>(), tools = Set<String>()
         var result: [BuiltinCatalog.Declaration] = []
         for (index, plugin) in catalog.plugins.enumerated() {
             let approval = catalog.approvals[index]
             let extra = index >= legacy
-            guard plugin.schemaVersion == 3, plugin.version == catalog.version,
+            guard plugin.schemaVersion == 1, plugin.version == catalog.version,
                   plugin.minimumHostVersion == "0.1.0", ids.insert(plugin.id).inserted,
                   PluginValidator.matches(plugin.id, #"thoroughly\.[a-z][a-z0-9-]{0,47}"#),
                   approval.id == plugin.id, try fingerprint(plugin) == approval.digest,
@@ -179,6 +179,21 @@ struct BundledPlugin: Codable, Sendable {
         case "userCaches": return ["Library", "Caches"] + suffix
         case "xcodeDerivedData": return ["Library", "Developer", "Xcode", "DerivedData"] + suffix
         default: throw PluginIssue("rules.root")
+        }
+    }
+}
+
+extension BundledPlugin.Catalog {
+    private enum Key: String, CodingKey { case schemaVersion, version, plugins, approvals }
+
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: Key.self)
+        schemaVersion = try fields.decode(Int.self, forKey: .schemaVersion)
+        version = try fields.decode(String.self, forKey: .version)
+        approvals = try fields.decode([BundledPlugin.Approval].self, forKey: .approvals)
+        plugins = try fields.decode([PluginManifest].self, forKey: .plugins).map {
+            guard case .resources(let plugin) = $0 else { throw PluginIssue("plugins") }
+            return plugin
         }
     }
 }

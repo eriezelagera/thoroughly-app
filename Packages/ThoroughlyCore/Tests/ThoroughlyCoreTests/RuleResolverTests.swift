@@ -7,7 +7,7 @@ struct RuleResolverTests {
         try sample { sandbox, app, _, _ in
             let fm = FileManager.default
             let revision = PluginStore.Revision(try paper(), app: app)
-            let item = PluginStore.Item(source: .personal, id: "personal.paperstudio", enabled: false, active: revision)
+            let item = PluginStore.Item(source: .personal, id: "paper-studio", enabled: false, active: revision)
             #expect(item.applicationIssue == nil)
             let moved = sandbox.root.appendingPathComponent("Moved.app")
             try fm.moveItem(at: app, to: moved)

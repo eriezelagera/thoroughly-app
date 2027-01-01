@@ -16,7 +16,7 @@ struct ManagerCapabilityTests {
     private func sample(_ substitutions: [(String, String)] = [], grant: Bool = false) throws -> Document {
         let bytes = try #require(BuiltinCatalog.resource())
         let base = try PluginValidator.decode(Document.self, bytes: bytes, bundled: true)
-        var text = try String(contentsOf: plugins.appending(path: "fixtures/v3/manager.json"), encoding: .utf8)
+        var text = try String(contentsOf: plugins.appending(path: "native/manager.json"), encoding: .utf8)
         for (key, value) in substitutions {
             try #require(text.contains(key))
             text = text.replacingOccurrences(of: key, with: value)
@@ -24,7 +24,7 @@ struct ManagerCapabilityTests {
         let plugin = try JSONDecoder().decode(BundledPlugin.self, from: Data(text.utf8))
         let approval = BundledPlugin.Approval(id: plugin.id, digest: try BundledPlugin.fingerprint(plugin),
                                               inspection: grant ? base.approvals.compactMap(\.inspection).first : nil)
-        return Document(schemaVersion: 3, version: base.version, plugins: base.plugins + [plugin],
+        return Document(schemaVersion: 1, version: base.version, plugins: base.plugins + [plugin],
                         approvals: base.approvals + [approval])
     }
 
@@ -57,7 +57,7 @@ struct ManagerCapabilityTests {
             let bytes = try JSONEncoder().encode(owner)
             #expect(throws: PluginIssue.self) { try PluginValidator.personal(bytes) }
             #expect(throws: PluginIssue.self) { try BuiltinCatalog.reviewed(bytes) }
-            let baseline = Document(schemaVersion: 3, version: input.version, plugins: Array(input.plugins.dropLast()),
+            let baseline = Document(schemaVersion: 1, version: input.version, plugins: Array(input.plugins.dropLast()),
                                     approvals: Array(input.approvals.dropLast()))
             #expect(try BundledPlugin.declarations(in: baseline).map(\.id) == rules.dropLast().map(\.id))
         }
@@ -80,7 +80,7 @@ struct ManagerCapabilityTests {
         }
         let promoted = try sample(grant: true)
         #expect(throws: PluginIssue.self) { try BundledPlugin.declarations(in: promoted) }
-        let reordered = Document(schemaVersion: 3, version: promoted.version,
+        let reordered = Document(schemaVersion: 1, version: promoted.version,
                                  plugins: promoted.plugins.reversed(), approvals: promoted.approvals.reversed())
         #expect(throws: PluginIssue.self) { try BundledPlugin.declarations(in: reordered) }
     }
@@ -124,7 +124,7 @@ struct ManagerCapabilityTests {
     /// Exercise every bundled extension through the same registry, inventory and clipboard path.
     @MainActor @Test func optInInventoryAndStaleGuidance() async throws {
         let catalog = try BuiltinCatalog.reviewed(BuiltinCatalog.resource())
-        let cases = try JSONDecoder().decode([Fixture].self, from: Data(contentsOf: plugins.appending(path: "fixtures/v3/acceptance.json")))
+        let cases = try JSONDecoder().decode([Fixture].self, from: Data(contentsOf: plugins.appending(path: "native/acceptance.json")))
         try #require(cases.map(\.id) == catalog.rules.filter(\.additive).map(\.id))
         for item in cases {
             let root = Sandbox().root

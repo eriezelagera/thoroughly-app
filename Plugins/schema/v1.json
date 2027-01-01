@@ -1,97 +1,385 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Thoroughly personal plugin v1",
-  "description": "Structural schema. See README for mandatory lexical, normalization, prose, host and identity checks.",
+  "title": "Thoroughly Plugin Specification v1",
+  "description": "The host verifies origin separately. Native capabilities require a reviewed bundle.",
   "type": "object",
-  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id",
+    "name",
+    "version",
+    "rules"
+  ],
   "properties": {
     "schemaVersion": {
       "const": 1
     },
-    "id": {
-      "type": "string",
-      "pattern": "^personal\\.[a-z][a-z0-9-]{0,62}$"
-    },
     "version": {
       "type": "string",
       "pattern": "^(0|[1-9][0-9]{0,8})(\\.(0|[1-9][0-9]{0,8})){2}$"
-    },
-    "name": {
-      "$ref": "#/$defs/prose"
-    },
-    "minimumOS": {
-      "$ref": "#/$defs/version"
-    },
-    "maximumOS": {
-      "$ref": "#/$defs/version"
-    },
-    "mode": {
-      "enum": [
-        "standard",
-        "intelligent",
-        "hybrid"
-      ]
-    },
-    "application": {
-      "type": "object",
-      "additionalProperties": false,
+    }
+  },
+  "oneOf": [
+    {
+      "required": [
+        "mode",
+        "application"
+      ],
       "properties": {
-        "bundleID": {
+        "id": {
           "type": "string",
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*(\\.[A-Za-z0-9][A-Za-z0-9-]*)+$",
-          "maxLength": 255
+          "pattern": "^(?!builtin\\.|thoroughly\\.)(?=.{1,64}$)[a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*)*$(?![\\s\\S])"
         },
-        "minimumVersion": {
+        "name": {
+          "$ref": "#/$defs/prose"
+        },
+        "minimumOS": {
           "$ref": "#/$defs/version"
         },
-        "maximumVersion": {
+        "maximumOS": {
           "$ref": "#/$defs/version"
+        },
+        "mode": {
+          "enum": [
+            "standard",
+            "intelligent",
+            "hybrid"
+          ]
+        },
+        "application": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "bundleID": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*(\\.[A-Za-z0-9][A-Za-z0-9-]*)+$",
+              "maxLength": 255
+            },
+            "minimumVersion": {
+              "$ref": "#/$defs/version"
+            },
+            "maximumVersion": {
+              "$ref": "#/$defs/version"
+            }
+          },
+          "required": [
+            "bundleID"
+          ]
+        },
+        "rules": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/rule"
+          }
+        },
+        "intelligence": {
+          "$ref": "#/$defs/intelligence"
+        },
+        "submission": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "author",
+            "source",
+            "rationale",
+            "exclusions",
+            "negativeFixtures"
+          ],
+          "properties": {
+            "author": {
+              "$ref": "#/$defs/prose"
+            },
+            "source": {
+              "const": "eriezelagera/thoroughly-app"
+            },
+            "rationale": {
+              "$ref": "#/$defs/prose"
+            },
+            "exclusions": {
+              "const": [
+                "Recovery",
+                "Staging",
+                "Drafts",
+                "Autosaves"
+              ]
+            },
+            "negativeFixtures": {
+              "const": [
+                "Recovery/preview.heic",
+                "Staging/sample.dat"
+              ]
+            }
+          }
         }
       },
-      "required": [
-        "bundleID"
-      ]
-    },
-    "rules": {
-      "type": "array",
-      "minItems": 1,
-      "maxItems": 32,
-      "items": {
-        "$ref": "#/$defs/rule"
+      "if": {
+        "properties": {
+          "mode": {
+            "const": "standard"
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "required": [
+            "intelligence"
+          ]
+        }
+      },
+      "else": {
+        "required": [
+          "intelligence"
+        ]
       }
     },
-    "intelligence": {
-      "$ref": "#/$defs/intelligence"
+    {
+      "required": [
+        "minimumHostVersion",
+        "detection"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^thoroughly\\.[a-z][a-z0-9-]{0,47}$(?![\\s\\S])"
+        },
+        "name": {
+          "$ref": "#/$defs/text"
+        },
+        "minimumHostVersion": {
+          "$ref": "#/$defs/hostVersion"
+        },
+        "detection": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "enum": [
+                "executable",
+                "application",
+                "filesystem"
+              ]
+            },
+            "tool": {
+              "$ref": "#/$defs/key"
+            },
+            "bundleID": {
+              "type": "string",
+              "maxLength": 255,
+              "pattern": "^[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$(?![\\s\\S])"
+            }
+          },
+          "if": {
+            "properties": {
+              "type": {
+                "const": "application"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "bundleID"
+            ],
+            "properties": {
+              "tool": false
+            }
+          },
+          "else": {
+            "required": [
+              "tool"
+            ],
+            "properties": {
+              "bundleID": false
+            }
+          }
+        },
+        "package": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "processes",
+            "payload",
+            "disposition"
+          ],
+          "properties": {
+            "processes": {
+              "$ref": "#/$defs/list"
+            },
+            "disposition": {
+              "enum": [
+                "review",
+                "legacyFolder"
+              ]
+            },
+            "payload": {
+              "enum": [
+                "cache",
+                "contentAddressed"
+              ]
+            },
+            "exclusion": {
+              "$ref": "#/$defs/text"
+            },
+            "versioned": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "children",
+                "note",
+                "applications"
+              ],
+              "properties": {
+                "children": {
+                  "$ref": "#/$defs/list"
+                },
+                "applications": {
+                  "$ref": "#/$defs/list"
+                },
+                "note": {
+                  "$ref": "#/$defs/text"
+                }
+              }
+            },
+            "inspectionProcesses": {
+              "$ref": "#/$defs/list"
+            },
+            "confidence": {
+              "$ref": "#/$defs/text"
+            },
+            "scopeNote": {
+              "$ref": "#/$defs/text"
+            },
+            "warning": {
+              "$ref": "#/$defs/text"
+            }
+          }
+        },
+        "operations": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "locate",
+            "cleanup"
+          ],
+          "properties": {
+            "locate": {
+              "$ref": "#/$defs/operation",
+              "properties": {
+                "capability": {
+                  "const": "manager.resolve-directory"
+                }
+              }
+            },
+            "preview": {
+              "$ref": "#/$defs/operation",
+              "properties": {
+                "capability": {
+                  "enum": [
+                    "manager.preview-cleanup",
+                    "manager.measure-size"
+                  ]
+                }
+              }
+            },
+            "cleanup": {
+              "$ref": "#/$defs/operation",
+              "properties": {
+                "capability": {
+                  "enum": [
+                    "manager.cleanup",
+                    "manager.prune"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "rules": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 32,
+          "propertyNames": {
+            "$ref": "#/$defs/key"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/nativeRule"
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "detection": {
+            "properties": {
+              "type": {
+                "const": "executable"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "operations",
+          "package"
+        ],
+        "properties": {
+          "package": {
+            "required": [
+              "confidence",
+              "scopeNote",
+              "warning"
+            ],
+            "properties": {
+              "exclusion": false,
+              "versioned": false,
+              "payload": {
+                "const": "cache"
+              }
+            }
+          },
+          "rules": {
+            "maxProperties": 1,
+            "additionalProperties": {
+              "properties": {
+                "discovery": {
+                  "required": [
+                    "operation",
+                    "components"
+                  ],
+                  "properties": {
+                    "root": {
+                      "const": "home"
+                    }
+                  }
+                },
+                "cleanup": {
+                  "required": [
+                    "operation",
+                    "scope",
+                    "recovery"
+                  ],
+                  "properties": {
+                    "type": false,
+                    "unit": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "operations": false
+        }
+      }
     }
-  },
-  "required": [
-    "schemaVersion",
-    "id",
-    "version",
-    "name",
-    "mode",
-    "application",
-    "rules"
   ],
-  "if": {
-    "properties": {
-      "mode": {
-        "const": "standard"
-      }
-    }
-  },
-  "then": {
-    "not": {
-      "required": [
-        "intelligence"
-      ]
-    }
-  },
-  "else": {
-    "required": [
-      "intelligence"
-    ]
-  },
+  "unevaluatedProperties": false,
   "$defs": {
     "prose": {
       "type": "string",
@@ -128,7 +416,8 @@
           "maxItems": 12,
           "items": {
             "type": "string",
-            "pattern": "^(?![. ])[\\p{L}\\p{M}\\p{N}_. -]{1,255}(?<![. ])$"
+            "pattern": "^(?![. ])(?:[A-Za-z0-9_. -]|[^\\x00-\\x9f]){1,255}(?<![. ])$(?![\\s\\S])",
+            "description": "Core also verifies Unicode letter, mark and number categories, normalization and the 255-byte limit."
           }
         },
         "extensions": {
@@ -198,6 +487,265 @@
         "instructionID",
         "signals"
       ]
+    },
+    "key": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,47}$(?![\\s\\S])"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 280,
+      "not": {
+        "pattern": "[\\x00-\\x1f\\x7f]"
+      }
+    },
+    "list": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "$ref": "#/$defs/text"
+      }
+    },
+    "vector": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,79}$(?![\\s\\S])"
+      }
+    },
+    "operation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "capability",
+        "operationVersion",
+        "arguments"
+      ],
+      "properties": {
+        "capability": {
+          "type": "string"
+        },
+        "operationVersion": {
+          "const": 1
+        },
+        "arguments": {
+          "$ref": "#/$defs/vector"
+        },
+        "inspectionOptions": {
+          "$ref": "#/$defs/vector"
+        },
+        "environment": {
+          "type": "object",
+          "maxProperties": 8,
+          "propertyNames": {
+            "pattern": "^[A-Z][A-Z0-9_]{0,63}$(?![\\s\\S])"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,32}$(?![\\s\\S])"
+          }
+        }
+      }
+    },
+    "nativeRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "discovery",
+        "validation",
+        "preview",
+        "cleanup",
+        "note",
+        "purpose",
+        "impact"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/text"
+        },
+        "note": {
+          "$ref": "#/$defs/text"
+        },
+        "purpose": {
+          "$ref": "#/$defs/text"
+        },
+        "impact": {
+          "$ref": "#/$defs/text"
+        },
+        "discovery": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "root"
+          ],
+          "properties": {
+            "root": {
+              "type": "string"
+            },
+            "operation": {
+              "const": "locate"
+            },
+            "components": {
+              "$ref": "#/$defs/list",
+              "minItems": 1,
+              "maxItems": 12
+            },
+            "append": {
+              "$ref": "#/$defs/list"
+            }
+          }
+        },
+        "validation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "profile"
+          ],
+          "properties": {
+            "profile": {
+              "$ref": "#/$defs/key"
+            },
+            "directories": {
+              "$ref": "#/$defs/list"
+            },
+            "objects": {
+              "type": "object",
+              "minProperties": 1,
+              "maxProperties": 16,
+              "additionalProperties": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8,
+                "uniqueItems": true,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "shardHex",
+                    "nameHex"
+                  ],
+                  "dependentRequired": {
+                    "labelSeparator": [
+                      "suffix"
+                    ]
+                  },
+                  "properties": {
+                    "shardHex": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 8
+                    },
+                    "nameHex": {
+                      "type": "integer",
+                      "minimum": 16,
+                      "maximum": 128
+                    },
+                    "labelSeparator": {
+                      "enum": [
+                        "-",
+                        "_",
+                        "."
+                      ]
+                    },
+                    "suffix": {
+                      "type": "string",
+                      "pattern": "^[._-][a-zA-Z0-9._-]{1,23}$(?![\\s\\S])"
+                    }
+                  }
+                }
+              }
+            },
+            "marker": {
+              "$ref": "#/$defs/text"
+            },
+            "optional": {
+              "$ref": "#/$defs/list"
+            },
+            "suffixes": {
+              "$ref": "#/$defs/list"
+            },
+            "inspectionOnly": {
+              "$ref": "#/$defs/list"
+            }
+          }
+        },
+        "preview": {
+          "enum": [
+            {
+              "type": "inventory"
+            },
+            {
+              "type": "dry-run",
+              "operation": "preview"
+            },
+            {
+              "type": "measurement",
+              "measures": "total-size",
+              "operation": "preview"
+            }
+          ]
+        },
+        "cleanup": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "operation": {
+              "const": "cleanup"
+            },
+            "scope": {
+              "enum": [
+                "cache",
+                "installation",
+                "manager-maintained"
+              ]
+            },
+            "recovery": {
+              "const": "unavailable"
+            },
+            "type": {
+              "enum": [
+                "none",
+                "trash"
+              ]
+            },
+            "unit": {
+              "const": "whole-folder"
+            }
+          }
+        }
+      }
+    },
+    "hostVersion": {
+      "type": "string",
+      "maxLength": 32,
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$(?![\\s\\S])"
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "submission"
+        ]
+      },
+      "then": {
+        "required": [
+          "minimumOS",
+          "maximumOS"
+        ],
+        "properties": {
+          "application": {
+            "required": [
+              "minimumVersion",
+              "maximumVersion"
+            ]
+          }
+        }
+      }
+    }
+  ]
 }

@@ -84,9 +84,10 @@ def snapshot(dest):
     require(Path(git('rev-parse', '--show-toplevel').decode().strip()) == ROOT, 'wrong root')
     head = git('rev-parse', '--verify', 'HEAD^{commit}').strip().decode()
     inputs = ('Thoroughly', 'Thoroughly.xcodeproj', 'Config', 'Packages/ThoroughlyCore',
-              'Thoroughly.xctestplan', 'Fixture.xctestplan', *NOTICES, 'Scripts/direct_release.py')
+              'Thoroughly.xctestplan', 'Fixture.xctestplan', *NOTICES, 'Scripts/direct_release.py',
+              'Scripts/generate_catalog.py', 'Plugins/builtin')
     entries = git('ls-tree', '-r', '-z', head, '--', *inputs).split(b'\0')[:-1]
-    required = {OVERLAY, CATALOG, PROMPTS, PRIVACY, *NOTICES, 'Scripts/direct_release.py',
+    required = {OVERLAY, CATALOG, 'Scripts/generate_catalog.py', PROMPTS, PRIVACY, *NOTICES, 'Scripts/direct_release.py',
                 'Config/Info.plist', 'Packages/ThoroughlyCore/Package.swift',
                 'Thoroughly.xcodeproj/project.pbxproj'}
     require(required.issubset(entry.split(b'\t', 1)[1].decode() for entry in entries),
@@ -104,6 +105,7 @@ def snapshot(dest):
         with out.open('xb') as f:
             f.write(data)
     require(Path(__file__).absolute() == ROOT / 'Scripts/direct_release.py', 'unexpected script path')
+    run(dest, "/usr/bin/python3", "-I", "-B", "Scripts/generate_catalog.py", "--check")
     return head
 
 

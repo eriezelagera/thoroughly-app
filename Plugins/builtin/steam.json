@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "id": "thoroughly.steam",
+  "version": "1.0.0",
+  "minimumHostVersion": "0.1.0",
+  "name": "Steam",
+  "detection": {
+    "type": "application",
+    "bundleID": "com.valvesoftware.steam"
+  },
+  "rules": {
+    "steam-cache": {
+      "name": "Steam • Cache",
+      "discovery": {
+        "root": "userCaches",
+        "components": [
+          "Steam",
+          "config",
+          "htmlcache",
+          "Default",
+          "Cache"
+        ]
+      },
+      "validation": {
+        "profile": "steam-web-cache"
+      },
+      "preview": {
+        "type": "inventory"
+      },
+      "cleanup": {
+        "type": "trash",
+        "unit": "whole-folder"
+      },
+      "note": "Web interface cache. Excludes games, saves and account settings.",
+      "purpose": "Stores resources used by the Steam web interface.",
+      "impact": "The interface may load more slowly while resources are fetched."
+    },
+    "steam-code": {
+      "name": "Steam • Code Cache",
+      "discovery": {
+        "root": "userCaches",
+        "components": [
+          "Steam",
+          "config",
+          "htmlcache",
+          "Default",
+          "Code Cache"
+        ]
+      },
+      "validation": {
+        "profile": "steam-code-cache"
+      },
+      "preview": {
+        "type": "inventory"
+      },
+      "cleanup": {
+        "type": "trash",
+        "unit": "whole-folder"
+      },
+      "note": "Web interface cache. Excludes games, saves and account settings.",
+      "purpose": "Stores resources used by the Steam web interface.",
+      "impact": "The interface may load more slowly while resources are fetched."
+    }
+  }
+}

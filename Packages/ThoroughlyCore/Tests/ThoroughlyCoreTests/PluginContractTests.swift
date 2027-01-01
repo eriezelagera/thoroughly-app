@@ -2,10 +2,9 @@ import Foundation
 import Testing
 @testable import ThoroughlyCore
 
-let plugins = (0..<5).reduce(URL(fileURLWithPath: #filePath)) { u, _ in u.deletingLastPathComponent() }
-    .appendingPathComponent("Plugins")
+let plugins = Bundle.module.resourceURL!.appending(path: "Fixtures/Plugins")
 func paper(_ replacing: [(String, String)] = []) throws -> Data {
-    let source = try String(contentsOf: plugins.appendingPathComponent("templates/personal.json"), encoding: .utf8)
+    let source = try String(contentsOf: plugins.appendingPathComponent("template.json"), encoding: .utf8)
     return Data(replacing.reduce(source) { $0.replacingOccurrences(of: $1.0, with: $1.1) }.utf8)
 }
 
@@ -20,9 +19,9 @@ struct PluginContractTests {
     }
 
     @Test func conformanceCorpus() throws {
-        let files = try FileManager.default.contentsOfDirectory(at: plugins.appendingPathComponent("fixtures"),
+        let files = try FileManager.default.contentsOfDirectory(at: plugins.appending(path: "invalid"),
                                                                includingPropertiesForKeys: nil)
-        #expect(files.count >= 4)
+        #expect(files.count == 5)
         for file in files where file.pathExtension == "json" {
             let raw = try Data(contentsOf: file)
             #expect(throws: PluginIssue.self) { try PluginValidator.personal(raw) }
@@ -38,7 +37,7 @@ struct PluginContractTests {
             (#""name":"#, #""name":null,"name":"#),
             (#""application":"#, #""processes":[],"application":"#),
             (#""root":"#, #""move":true,"root":"#),
-            ("personal.paperstudio", "builtin.paperstudio"), ("com.paperstudio.mac", "../tmp"),
+            ("paper-studio", "builtin.paperstudio"), ("com.paperstudio.mac", "../tmp"),
             ("com.paperstudio.mac", "demo"), ("1.0.0", "1.0.0;ls"), ("userCaches", "/Library"),
             ("Thumbnails", "renderpreviews"), ("Thumbnails", "**"), ("Thumbnails", "."),
             ("Thumbnails", "$HOME"), ("Thumbnails", "x/y"), ("Thumbnails", "file:abc"),

@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "thoroughly.mobilebuildmcp",
+  "version": "1.0.0",
+  "minimumHostVersion": "0.1.0",
+  "name": "MobileBuildMCP",
+  "detection": {
+    "type": "filesystem",
+    "tool": "mobilebuildmcp"
+  },
+  "rules": {
+    "mobilebuildmcp-workspaces": {
+      "name": "MobileBuildMCP",
+      "discovery": {
+        "root": "mobileBuildWorkspaces"
+      },
+      "validation": {
+        "profile": "mobilebuildmcp-workspace"
+      },
+      "preview": {
+        "type": "inventory"
+      },
+      "cleanup": {
+        "type": "none"
+      },
+      "note": "Workspace cache for review only. Project ownership is unverified.",
+      "purpose": "Stores compiler caches and indexes for MobileBuildMCP builds.",
+      "impact": "A build or test may still use these files. Thoroughly leaves them in place."
+    }
+  }
+}

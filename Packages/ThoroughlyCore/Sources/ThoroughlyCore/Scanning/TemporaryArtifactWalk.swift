@@ -237,7 +237,7 @@ final class TemporaryArtifactWalk {
 
     /// All three markers must coexist at one level. No access to application or recovery contents.
     private func fixture(_ fd: Int32, _ path: String, _ device: dev_t, into samples: inout [Sample]) throws -> Bool {
-        let registry: ArraySlice = ["Library", "Application Support", "com.prgrnnr.Thoroughly.Plugins"]
+        let registry: ArraySlice = ["Library", "Application Support", PluginStore.registryName]
         guard try marker(fd, path, device, registry),
               try marker(fd, path, device, ["Paper Studio.app"]) else { return false }
         return try marker(fd, path, device, ["Library", "Caches", "com.paperstudio.mac"]) { root, folder in

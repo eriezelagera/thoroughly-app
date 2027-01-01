@@ -4,13 +4,13 @@ import Testing
 @testable import ThoroughlyCore
 
 struct CatalogParityTests {
-    @Test func v3GrammarRejectsDiscardedFieldsBeforeDecoding() throws {
+    @Test func v1GrammarRejectsDiscardedFieldsBeforeDecoding() throws {
         let bytes = try #require(BuiltinCatalog.resource())
         let source = String(decoding: bytes, as: UTF8.self)
         // Exercise admission without the resource digest masking a parser regression.
         _ = try PluginValidator.decode(BundledPlugin.Catalog.self, bytes: bytes, bundled: true)
         for (field, replacement) in [
-            (#""schemaVersion": 3"#, #""schemaVersion": 3.0"#),
+            (#""schemaVersion": 1"#, #""schemaVersion": 1.0"#),
             (#""operationVersion": 1"#, #""operationVersion": 1e0"#),
             (#""plugins":"#, #""extra": "ignored", "plugins":"#),
             (#""name": "npm""#, #""na\u006de": "npm", "name": "npm""#),
@@ -29,10 +29,10 @@ struct CatalogParityTests {
         }
     }
 
-    @Test func bundledV3PreservesEveryLegacyDeclaration() throws {
+    @Test func bundledV1PreservesEveryLegacyDeclaration() throws {
         let bytes = try #require(BuiltinCatalog.resource())
         let catalog = try BuiltinCatalog.reviewed(bytes)
-        #expect(catalog.schemaVersion == 3)
+        #expect(catalog.schemaVersion == 1)
         let document = try #require(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
         let wire = try JSONDecoder().decode(BundledPlugin.Catalog.self, from: bytes)
         let encoded = try JSONEncoder().encode(wire)
@@ -41,7 +41,7 @@ struct CatalogParityTests {
         #expect(definitions.count == 11 + catalog.rules.filter(\.additive).count)
         #expect(catalog.workspace.id == "mobilebuildmcp-workspaces")
         for plugin in definitions {
-            #expect(plugin["schemaVersion"] as? Int == 3)
+            #expect(plugin["schemaVersion"] as? Int == 1)
             let data = try JSONSerialization.data(withJSONObject: plugin)
             #expect(throws: PluginIssue.self) { try PluginValidator.personal(data) }
             #expect(throws: PluginIssue.self) { try BuiltinCatalog.reviewed(data) }

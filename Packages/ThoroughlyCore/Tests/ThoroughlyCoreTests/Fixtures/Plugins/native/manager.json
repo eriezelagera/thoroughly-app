@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "id": "thoroughly.sample",
+  "name": "Sample",
+  "version": "1.0.0",
+  "minimumHostVersion": "0.1.0",
+  "detection": {
+    "type": "executable",
+    "tool": "sample"
+  },
+  "operations": {
+    "locate": {
+      "capability": "manager.resolve-directory",
+      "operationVersion": 1,
+      "arguments": [
+        "cache",
+        "path"
+      ]
+    },
+    "cleanup": {
+      "capability": "manager.prune",
+      "operationVersion": 1,
+      "arguments": [
+        "cache",
+        "prune"
+      ]
+    }
+  },
+  "package": {
+    "processes": [
+      "sample"
+    ],
+    "payload": "cache",
+    "disposition": "review",
+    "confidence": "High · Expected store layout",
+    "inspectionProcesses": [
+      "sample"
+    ],
+    "scopeNote": "Only the observed directory was measured.",
+    "warning": "Pruning can affect shared resources."
+  },
+  "rules": {
+    "sample-store": {
+      "name": "Sample store",
+      "discovery": {
+        "root": "home",
+        "operation": "locate",
+        "components": [
+          "Library",
+          "sample",
+          "store",
+          "v1"
+        ]
+      },
+      "validation": {
+        "profile": "buckets",
+        "directories": [
+          "objects",
+          "metadata"
+        ],
+        "objects": {
+          "objects": [
+            {
+              "shardHex": 2,
+              "nameHex": 30
+            }
+          ],
+          "metadata": [
+            {
+              "shardHex": 2,
+              "nameHex": 30,
+              "labelSeparator": "_",
+              "suffix": ".info"
+            }
+          ]
+        }
+      },
+      "preview": {
+        "type": "inventory"
+      },
+      "cleanup": {
+        "operation": "cleanup",
+        "scope": "manager-maintained",
+        "recovery": "unavailable"
+      },
+      "note": "For review only.",
+      "purpose": "Shared package data.",
+      "impact": "Future installations may download packages again."
+    }
+  }
+}

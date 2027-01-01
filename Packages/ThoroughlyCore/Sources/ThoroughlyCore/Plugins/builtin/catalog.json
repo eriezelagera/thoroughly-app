@@ -1,9 +1,9 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 1,
   "version": "1.0.0",
   "plugins": [
     {
-      "schemaVersion": 3,
+      "schemaVersion": 1,
       "id": "thoroughly.npm",
       "version": "1.0.0",
       "minimumHostVersion": "0.1.0",
@@ -49,7 +49,7 @@
       }
     },
     {
-      "schemaVersion": 3,
+      "schemaVersion": 1,
       "id": "thoroughly.npx",
       "version": "1.0.0",
       "minimumHostVersion": "0.1.0",
@@ -94,7 +94,7 @@
       }
     },
     {
-      "schemaVersion": 3,
+      "schemaVersion": 1,
       "id": "thoroughly.homebrew",
       "version": "1.0.0",
       "minimumHostVersion": "0.1.0",
@@ -190,7 +190,7 @@
       }
     },
     {
-      "schemaVersion": 3,
+      "schemaVersion": 1,
       "id": "thoroughly.pip",
       "version": "1.0.0",
       "minimumHostVersion": "0.1.0",
@@ -236,7 +236,7 @@
       }
     },
     {
-      "schemaVersion": 3,
+      "schemaVersion": 1,
       "id": "thoroughly.gradle",
       "version": "1.0.0",
       "minimumHostVersion": "0.1.0",
@@ -295,7 +295,7 @@
       }
     },
     {
-      "schemaVersion": 3,
+      "schemaVersion": 1,
       "id": "thoroughly.steam",
       "version": "1.0.0",
       "minimumHostVersion": "0.1.0",
@@ -360,7 +360,7 @@
       }
     },
     {
-      "schemaVersion": 3,
+      "schemaVersion": 1,
       "id": "thoroughly.air",
       "version": "1.0.0",
       "minimumHostVersion": "0.1.0",
@@ -470,7 +470,7 @@
       }
     },
     {
-      "schemaVersion": 3,
+      "schemaVersion": 1,
       "id": "thoroughly.codex",
       "version": "1.0.0",
       "minimumHostVersion": "0.1.0",
@@ -533,7 +533,7 @@
       }
     },
     {
-      "schemaVersion": 3,
+      "schemaVersion": 1,
       "id": "thoroughly.uv",
       "version": "1.0.0",
       "minimumHostVersion": "0.1.0",
@@ -644,7 +644,7 @@
       }
     },
     {
-      "schemaVersion": 3,
+      "schemaVersion": 1,
       "id": "thoroughly.xcode",
       "version": "1.0.0",
       "minimumHostVersion": "0.1.0",
@@ -735,7 +735,7 @@
       }
     },
     {
-      "schemaVersion": 3,
+      "schemaVersion": 1,
       "id": "thoroughly.mobilebuildmcp",
       "version": "1.0.0",
       "minimumHostVersion": "0.1.0",
@@ -766,7 +766,7 @@
       }
     },
     {
-      "schemaVersion": 3,
+      "schemaVersion": 1,
       "id": "thoroughly.pnpm",
       "name": "pnpm",
       "version": "1.0.0",
@@ -867,11 +867,11 @@
   "approvals": [
     {
       "id": "thoroughly.npm",
-      "digest": "95b9181dc41b8d7ff2d4840f759e724b805749d7c0cbe5000da526aac6ab4788"
+      "digest": "fad4f7aeb7bfb6c7a30d8c5d48c1ad55fa0e698b7e69b24e653135a1de2f1823"
     },
     {
       "id": "thoroughly.npx",
-      "digest": "d3a0d6f48f00df8b2248ca783fb91a8dee51055d30b86c1a9ec4d329d72da032"
+      "digest": "2c10b663def5278fe5f0feb2d57874ef8af6e98c4f395b329e4bae0925f6499c"
     },
     {
       "id": "thoroughly.homebrew",
@@ -911,27 +911,27 @@
           "locate"
         ]
       },
-      "digest": "1831ff6129166aeb5e47c3b1e7ad50d55d5e1ab7b004af100f172db8e3aafd0a"
+      "digest": "dc5199ccc5cadf9f39e9f14a913828d1bbf5c4dff24c9ff7200ece64b298367c"
     },
     {
       "id": "thoroughly.pip",
-      "digest": "40c7ff61f46586ea6b0cd435912d6942e9356f7de6ccafac1ba395eea2d675e9"
+      "digest": "b0db659d050c8f03a65ce70e545e8a6fabb09e98031fc5979c17139bc899d323"
     },
     {
       "id": "thoroughly.gradle",
-      "digest": "290ffad739fd0c31f4001f63c26f71aa77e14181e66ef40ce8d96bd77290f467"
+      "digest": "0d91978676902c961e4e625bd5b63a6da599cbd41a20b95d71a477e307560048"
     },
     {
       "id": "thoroughly.steam",
-      "digest": "3faf834bac6efb16966c6f622a22cf2a8bbd60fe93cddec929d647c73426da09"
+      "digest": "3170c0f8cff203b57aa653a81bb1fe65c9a6d0be6fa37bad7e953d556402dc2d"
     },
     {
       "id": "thoroughly.air",
-      "digest": "17acb71750aa6ced0560676b1af03d738033a6e204dd1db8e0ca98baca6a8bcb"
+      "digest": "acd364e8df40c1f0a9d4b9e2b3ef10508caa99ee278155af53855597a696f509"
     },
     {
       "id": "thoroughly.codex",
-      "digest": "c9a53628dce5aea7cf30f26b300ca978c14eaf077122c9aed900a8020bbb60ce"
+      "digest": "e8719ffc70540997d7e71eec6970d1b66195b0522fcd2d27892b7a094ae2f13f"
     },
     {
       "id": "thoroughly.uv",
@@ -970,19 +970,19 @@
         ],
         "measurementRoot": "UV_CACHE_DIR"
       },
-      "digest": "1ab712616b4a333ddd44916f0d760d14390e8aa4b9c3101363d6d33f2baee69d"
+      "digest": "fb97c39d90c9585f9a33da28524e66f74894d03fef068bcf116b545df37123a0"
     },
     {
       "id": "thoroughly.xcode",
-      "digest": "6f1c5c749d4dc5f39f5d857e654bfee9e82ff118d7f7f3ef99f39e7a46b2bcf8"
+      "digest": "91046de4290bd8ed29720df7e62ebc86911e44b3d6943b73d9d865e504841c44"
     },
     {
       "id": "thoroughly.mobilebuildmcp",
-      "digest": "f711e8c1f39b259139f4c3ecb5e626e4a44777bff66a50128eeb5d9a2e3e28bd"
+      "digest": "675ea55981a12308af111a89c261808b942b7d5b16cca3b476c6725cd18b7039"
     },
     {
       "id": "thoroughly.pnpm",
-      "digest": "88432013260ced444afe607dfbaa4311671cbbdc841cd73c847c8876e319aa58"
+      "digest": "8b5973c3ea4eea27efd281e4ccef08d2090b4d6cbdb52b6d53b68f4912997cbe"
     }
   ]
 }

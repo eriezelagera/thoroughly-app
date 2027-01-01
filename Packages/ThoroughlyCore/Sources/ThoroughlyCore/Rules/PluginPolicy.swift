@@ -39,13 +39,13 @@ extension PluginStore {
             guard !state.readOnly, load() == state else { throw Check.changed }
         }
         let revision = Revision(try draft.json(), app: app)
-        return try resolvePreview(draft, revision: revision, in: state, source: source)
+        return try resolvePreview(draft, revision: revision, in: state, source: source, origin: .personal)
     }
 
     func resolvePreview(_ draft: PluginDocument, revision: Revision, in state: State,
-                        source: PluginDraftBuilder?) throws -> PluginPreview {
+                        source: PluginDraftBuilder?, origin: Item.Source) throws -> PluginPreview {
         let app = revision.app
-        let candidate = try revision.validate(id: draft.id)
+        let candidate = try revision.validate(id: draft.id, origin: origin)
         let catalog = try BuiltinCatalog.reviewed(BuiltinCatalog.resource())
         let locations = draft.locations(home)
         let builtins = catalog.rules.map { $0.resolve(home: home, version: catalog.version) }
@@ -85,7 +85,7 @@ extension PluginStore {
 
     /// The reviewed digest, local installation and registry generation must all still agree.
     public func save(_ draft: PluginDocument, reviewed: PluginPreview, replacing id: String?) throws -> State {
-        guard draft.id.hasPrefix("personal."), try draft.json() == reviewed.revision.bytes else { throw Check.changed }
+        guard try draft.json() == reviewed.revision.bytes else { throw Check.changed }
         guard reviewed.source == nil || id == nil else { throw DiscoveryIssue.changed }
         let fresh = try preview(draft, app: reviewed.revision.app, in: reviewed.state, source: reviewed.source)
         guard fresh.digest == reviewed.digest, fresh.matches == reviewed.matches,
@@ -114,7 +114,7 @@ extension PluginStore.State {
         // A remote revocation must never make a native overlap eligible.
         try items.filter { ($0.enabled || revoked($0.id)) && $0.id != id }.flatMap { item -> [Rule] in
             guard let revision = item.active else { return [] }
-            let document = try revision.validate(id: item.id).document
+            let document = try revision.validate(id: item.id, origin: item.source).document
             return document.locations(home).map {
                 Rule(document.name, item.category, $0, "Plugin scan scope. Review only.", reviewOnly: true)
             }
@@ -142,7 +142,7 @@ extension PluginStore.State {
         if !dispatch, request.mode != .leftovers {
             for item in items where item.enabled {
                 guard let revision = item.active else { continue }
-                let candidate = try revision.validate(id: item.id)
+                let candidate = try revision.validate(id: item.id, origin: item.source)
                 if let drop = request.dropped, drop.pathExtension.lowercased() == "app",
                    !drop.path.utf8.elementsEqual(revision.app.path.utf8) { continue }
                 do {
@@ -196,7 +196,7 @@ public extension PluginStore.Item {
             bytes = try JSONEncoder().encode(owner())
         } else {
             guard let active else { throw Check.changed }
-            _ = try active.validate(id: id)
+            _ = try active.validate(id: id, origin: source)
             bytes = active.bytes
         }
         let object = try JSONSerialization.jsonObject(with: bytes)
@@ -225,7 +225,7 @@ public extension PluginStore.Item {
             return draft
         }
         guard let active else { throw Check.changed }
-        let document = try active.validate(id: id).document
+        let document = try active.validate(id: id, origin: source).document
         return PluginDocument(schemaVersion: 1, id: fresh.id, version: fresh.version,
                               name: String(document.name.prefix(275)).trimmingCharacters(in: .whitespaces) + " Copy",
                               minimumOS: document.minimumOS, maximumOS: document.maximumOS,
@@ -255,7 +255,7 @@ public extension PluginStore.Item {
     var bundledApplicationName: String? { bundledApplicationID.flatMap(Rule.family) }
 
     var details: Details? {
-        if let active, let revision = try? active.validate(id: id) {
+        if let active, let revision = try? active.validate(id: id, origin: source) {
             let doc = revision.document
             return Details(title: doc.name, version: doc.version, rules: doc.rules.map(revision.explanation),
                            iconHint: AppIconHint(bundleID: doc.application.bundleID, installation: active.app))

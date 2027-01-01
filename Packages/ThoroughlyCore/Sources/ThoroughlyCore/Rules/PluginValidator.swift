@@ -2,6 +2,7 @@ import Foundation
 
 /// v1 has a small literal alphabet. All grammar and policy are owned by the host.
 enum PluginValidator {
+    static let idPattern = #"(?!builtin\.|thoroughly\.)(?=.{1,64}\z)[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)*"#
     static func decode<T: Decodable>(_ type: T.Type, bytes: Data, bundled: Bool = false) throws -> T {
         var preflight = try PluginPreflight(bytes, bundled: bundled)
         try preflight.run()
@@ -74,9 +75,9 @@ enum PluginValidator {
               !upper.lexicographicallyPrecedes(lower) else { throw PluginIssue(field, "Invalid version range") }
     }
 
-    static func validate(_ d: PluginDocument, community: Bool = false) throws {
+    static func validate(_ d: PluginDocument) throws {
         try check(d.schemaVersion == 1, "schemaVersion", "Unsupported schema version")
-        try check(matches(d.id, community ? Contribution.idPattern : #"personal\.[a-z][a-z0-9-]{0,62}"#), "id")
+        try check(matches(d.id, PluginValidator.idPattern), "id")
         try check(version(d.version) != nil && d.version.split(separator: ".").count == 3, "version")
         try prose(d.name, field: "name")
         try check(d.application.bundleID.utf8.count <= 255 &&

@@ -7,6 +7,7 @@ import os
 /// The actor handles writes. A directory lock also coordinates other processes
 /// and the synchronous, non-suspending final dispatch path.
 public actor PluginStore {
+    static let registryName = "com.prgrnnr.Thoroughly.Plugins.v1"
     public static let local = PluginStore(home: FileManager.default.homeDirectoryForCurrentUser, discovery: .local,
         guidanceRules: { budget, home in RuleResolver.resolve(mode: .caches, discovery: budget, home: home) })
     nonisolated let home, directory: URL
@@ -36,7 +37,7 @@ public actor PluginStore {
         self.admissionFault = admissionFault
         self.home = home
         self.discovery = discovery
-        directory = home.appending(path: "Library/Application Support/com.prgrnnr.Thoroughly.Plugins",
+        directory = home.appending(path: "Library/Application Support/\(Self.registryName)",
                                    directoryHint: .isDirectory)
         self.beforeReplace = beforeReplace
         self.duringGuidanceWalk = duringGuidanceWalk
@@ -56,9 +57,10 @@ public actor PluginStore {
             digest = Data(SHA256.hash(data: bytes))
         }
 
-        func validate(id: String) throws -> PersonalRevision {
-            let revision = try id.hasPrefix("community.") ?
-                PersonalRevision(bytes: bytes, document: Contribution.validate(bytes).document) :
+        func validate(id: String, origin: Item.Source) throws -> PersonalRevision {
+            guard origin != .builtin else { throw Check.changed }
+            let revision = try origin == .community ?
+                PersonalRevision(bytes: bytes, document: Contribution.validate(bytes).document, community: true) :
                 PluginValidator.personal(bytes)
             guard revision.active, revision.document.id == id, digest.elementsEqual(SHA256.hash(data: bytes)),
                   app.isFileURL, app.host(percentEncoded: false) == nil || app.host() == "",
@@ -189,13 +191,13 @@ public actor PluginStore {
                     else { throw Check.changed }
                 }
             case .personal:
-                guard item.id.hasPrefix("personal."), let active = item.active else { throw Check.changed }
-                let current = try active.validate(id: item.id)
+                guard let active = item.active else { throw Check.changed }
+                let current = try active.validate(id: item.id, origin: item.source)
                 if let previous = item.previous {
-                    let old = try previous.validate(id: item.id)
+                    let old = try previous.validate(id: item.id, origin: item.source)
                     try checkUpdate(old, current)
                 }
-                if let staged = item.staged { try checkUpdate(current, staged.validate(id: item.id)) }
+                if let staged = item.staged { try checkUpdate(current, staged.validate(id: item.id, origin: item.source)) }
             }
         }
         for (offset, rule) in additions.enumerated() {
@@ -322,7 +324,7 @@ public actor PluginStore {
             if let replacing {
                 guard id == replacing, let i = items.firstIndex(where: { $0.id == id }),
                       items[i].source == .personal, let old = items[i].active else { throw Check.changed }
-                try checkUpdate(old.validate(id: id), revision)
+                try checkUpdate(old.validate(id: id, origin: .personal), revision)
                 items[i].previous = old
                 items[i].active = next
                 items[i].staged = nil

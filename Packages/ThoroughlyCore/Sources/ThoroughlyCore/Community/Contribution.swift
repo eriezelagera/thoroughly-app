@@ -6,7 +6,21 @@ public struct Contribution: Codable, Sendable, Equatable {
     public let author, source, rationale: String
     public let exclusions, negativeFixtures: [String]
     public let document: PluginDocument
-    static let idPattern = #"community\.[a-z][a-z0-9-]{0,62}"#
+    static let idPattern = PluginValidator.idPattern
+
+    private enum Field: String, CodingKey { case submission }
+    private enum Metadata: String, CodingKey { case author, source, rationale, exclusions, negativeFixtures }
+
+    public func encode(to encoder: Encoder) throws {
+        try PluginManifest.patterns(document).encode(to: encoder)
+        var fields = encoder.container(keyedBy: Field.self)
+        var metadata = fields.nestedContainer(keyedBy: Metadata.self, forKey: .submission)
+        try metadata.encode(author, forKey: .author)
+        try metadata.encode(source, forKey: .source)
+        try metadata.encode(rationale, forKey: .rationale)
+        try metadata.encode(exclusions, forKey: .exclusions)
+        try metadata.encode(negativeFixtures, forKey: .negativeFixtures)
+    }
 
     public static func validate(_ bytes: Data) throws -> Self {
         let value = try CatalogJSON.decode(Self.self, bytes)
@@ -21,7 +35,7 @@ public struct Contribution: Codable, Sendable, Equatable {
         let wire = try CatalogJSON.encode(doc)
         var syntax = try PluginPreflight(wire, bundled: false)
         try syntax.run()
-        try PluginValidator.validate(doc, community: true)
+        try PluginValidator.validate(doc)
         for rule in doc.rules {
             for part in rule.components {
                 guard !RuleResolver.protected(URL(filePath: "/" + part)),
@@ -68,5 +82,19 @@ enum CatalogJSON {
         let value = try JSONDecoder().decode(type, from: bytes)
         guard try encode(value) == bytes else { throw PluginIssue("canonical JSON") }
         return value
+    }
+}
+
+extension Contribution {
+    public init(from decoder: Decoder) throws {
+        guard case .patterns(let plugin) = try PluginManifest(from: decoder) else { throw PluginIssue("rules") }
+        document = plugin
+        let fields = try decoder.container(keyedBy: Field.self)
+        let metadata = try fields.nestedContainer(keyedBy: Metadata.self, forKey: .submission)
+        author = try metadata.decode(String.self, forKey: .author)
+        source = try metadata.decode(String.self, forKey: .source)
+        rationale = try metadata.decode(String.self, forKey: .rationale)
+        exclusions = try metadata.decode([String].self, forKey: .exclusions)
+        negativeFixtures = try metadata.decode([String].self, forKey: .negativeFixtures)
     }
 }

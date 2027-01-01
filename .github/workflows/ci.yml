@@ -10,6 +10,8 @@ on:
       - '.github/workflows/ci.yml'
       - 'Build.command'
       - 'Scripts/direct_release.py'
+      - 'Scripts/generate_catalog.py'
+      - 'Plugins/builtin/**'
       - 'Scripts/Tests/DirectRelease/**'
       # Root files included in the committed Direct packaging snapshot.
       - 'Thoroughly.xctestplan'
@@ -60,7 +62,7 @@ jobs:
           diff=(git --glob-pathspecs diff --quiet --no-renames "$BASE_SHA" "$GITHUB_SHA" --)
           if "${diff[@]}" \
             '**/.gitattributes' .github/workflows/ci.yml Build.command 'Config/**' 'Thoroughly.xcodeproj/**' \
-            Scripts/direct_release.py 'Scripts/Tests/DirectRelease/**' Thoroughly.xctestplan Fixture.xctestplan \
+            Scripts/direct_release.py Scripts/generate_catalog.py 'Plugins/builtin/**' 'Scripts/Tests/DirectRelease/**' Thoroughly.xctestplan Fixture.xctestplan \
             LICENSE THIRD_PARTY_NOTICES.md BRANDING.md \
             'Thoroughly/**' 'Packages/ThoroughlyCore/**' 'Plugins/**/*.json' \
             ':(exclude)Config/**/*.[mM][dD]' ':(exclude)Thoroughly.xcodeproj/**/*.[mM][dD]' \
@@ -92,6 +94,7 @@ jobs:
 
       - name: Test Direct packaging checks
         run: |
+          /usr/bin/python3 -I -B Scripts/generate_catalog.py --check
           test -s Scripts/Tests/DirectRelease/test_direct_release.py
           /usr/bin/python3 -I -B -m unittest discover -s Scripts/Tests/DirectRelease -p 'test_*.py' -v
 

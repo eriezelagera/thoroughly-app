@@ -4,6 +4,21 @@ import Testing
 @testable import ThoroughlyCore
 
 struct PluginStoreTests {
+    @Test func v1StartsCleanWithoutAdoptingDevelopmentState() async throws {
+        try await fixture { root, store in
+            let legacy = root.appending(path: "Library/Application Support/com.prgrnnr.Thoroughly.Plugins")
+            try FileManager.default.createDirectory(at: legacy, withIntermediateDirectories: true)
+            let old = legacy.appending(path: "registry")
+            let bytes = Data("pre-release state".utf8)
+            try bytes.write(to: old)
+            let initial = await store.load()
+            #expect(!initial.readOnly && !initial.items.isEmpty && initial.items.allSatisfy { $0.source == .builtin })
+            let changed = try await store.setEnabled(false, id: "steam-cache", in: initial)
+            #expect(await PluginStore(home: root).load() == changed)
+            #expect(try Data(contentsOf: old) == bytes)
+        }
+    }
+
     @Test func configurationAndClonesUseOnlyReviewedData() async throws {
         try await fixture { _, store in
             let state = await store.load()
@@ -16,7 +31,7 @@ struct PluginStoreTests {
                 let expected = try JSONSerialization.jsonObject(with: JSONEncoder().encode(owner)) as? NSDictionary
                 #expect(actual == expected)
                 let clone = try item.personalDraft(in: state)
-                #expect(clone.id.hasPrefix("personal.") && clone.id != item.id && clone.version == "1.0.0")
+                #expect(clone.id != item.id && clone.version == "1.0.0")
                 #expect(clone.application.bundleID == (owner.detection["bundleID"] ?? ""))
                 #expect(clone.mode == .standard && clone.intelligence == nil)
                 #expect(Set(clone.rules.map(\.id)) == Set(owner.rules.keys))
@@ -104,7 +119,7 @@ struct PluginStoreTests {
             let full = try await store.change(initial) { items in
                 for number in 0..<47 {
                     let id = "personal.paper\(number)"
-                    let data = try paper([("personal.paperstudio", id)])
+                    let data = try paper([("paper-studio", id)])
                     let revision = PluginStore.Revision(data, app: root.appendingPathComponent("Paper.app"))
                     items.append(.init(source: .personal, id: id, enabled: false, active: revision))
                 }
@@ -133,7 +148,7 @@ struct PluginStoreTests {
             let other = PluginStore(home: root)
             let app = root.appendingPathComponent("Studio.app")
             let first = try await store.publish(paper(), app: app, replacing: nil, in: initial)
-            let id = "personal.paperstudio"
+            let id = "paper-studio"
             #expect(await other.load() == first)
             await #expect(throws: (any Error).self) { try await other.setEnabled(false, id: id, in: initial) }
             await #expect(throws: (any Error).self) {

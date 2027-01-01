@@ -3,7 +3,7 @@ import ThoroughlyCore
 import XCTest
 
 /// Unhosted tests inspect the product without opening a personal receipt.
-final class FoundationTests: XCTestCase {
+final class AppBundleTests: XCTestCase {
     private func product() throws -> Bundle {
         let products = Bundle(for: Self.self).bundleURL.deletingLastPathComponent()
         return try XCTUnwrap(Bundle(url: products.appendingPathComponent("Thoroughly.app")))
@@ -34,7 +34,7 @@ final class FoundationTests: XCTestCase {
             "ThoroughlyCore_ThoroughlyCore.bundle/Contents/Resources/builtin/catalog.json"))
         let catalog = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
         XCTAssertEqual(Set(catalog.keys), ["schemaVersion", "version", "plugins", "approvals"])
-        XCTAssertEqual(catalog["schemaVersion"] as? Int, 3)
+        XCTAssertEqual(catalog["schemaVersion"] as? Int, 1)
         let plugins = try XCTUnwrap(catalog["plugins"] as? [[String: Any]])
         let approvals = try XCTUnwrap(catalog["approvals"] as? [[String: Any]])
         XCTAssertGreaterThanOrEqual(plugins.count, 11)
@@ -42,7 +42,7 @@ final class FoundationTests: XCTestCase {
         XCTAssertEqual(approvals.filter { $0["inspection"] != nil }.count, 2)
         var ids = Set<String>()
         for plugin in plugins {
-            XCTAssertEqual(plugin["schemaVersion"] as? Int, 3)
+            XCTAssertEqual(plugin["schemaVersion"] as? Int, 1)
             let rules = try XCTUnwrap(plugin["rules"] as? [String: [String: Any]])
             for (id, rule) in rules {
                 XCTAssertTrue(ids.insert(id).inserted)

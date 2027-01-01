@@ -1,19 +1,19 @@
 {
-  "schemaVersion": 3,
-  "id": "thoroughly.sample",
-  "name": "Sample",
+  "schemaVersion": 1,
+  "id": "thoroughly.pnpm",
+  "name": "pnpm",
   "version": "1.0.0",
   "minimumHostVersion": "0.1.0",
   "detection": {
     "type": "executable",
-    "tool": "sample"
+    "tool": "pnpm"
   },
   "operations": {
     "locate": {
       "capability": "manager.resolve-directory",
       "operationVersion": 1,
       "arguments": [
-        "cache",
+        "store",
         "path"
       ]
     },
@@ -21,56 +21,63 @@
       "capability": "manager.prune",
       "operationVersion": 1,
       "arguments": [
-        "cache",
+        "store",
         "prune"
       ]
     }
   },
   "package": {
     "processes": [
-      "sample"
+      "pnpm",
+      "node"
     ],
     "payload": "cache",
     "disposition": "review",
     "confidence": "High · Expected store layout",
     "inspectionProcesses": [
-      "sample"
+      "pnpm",
+      "node"
     ],
-    "scopeNote": "Only the observed directory was measured.",
-    "warning": "Pruning can affect shared resources."
+    "scopeNote": "Only this folder was measured. pnpm hasn’t confirmed the active store.",
+    "warning": "Pruning can remove unreferenced packages and metadata beyond this folder. Other projects may need to download packages again."
   },
   "rules": {
-    "sample-store": {
-      "name": "Sample store",
+    "pnpm-store": {
+      "name": "pnpm store",
       "discovery": {
         "root": "home",
         "operation": "locate",
         "components": [
           "Library",
-          "sample",
+          "pnpm",
           "store",
-          "v1"
+          "v10"
         ]
       },
       "validation": {
         "profile": "buckets",
         "directories": [
-          "objects",
-          "metadata"
+          "files",
+          "index"
         ],
         "objects": {
-          "objects": [
+          "files": [
             {
               "shardHex": 2,
-              "nameHex": 30
+              "nameHex": 126
+            },
+            {
+              "shardHex": 2,
+              "nameHex": 126,
+              "suffix": "-exec"
             }
           ],
-          "metadata": [
+          "index": [
             {
               "shardHex": 2,
-              "nameHex": 30,
-              "labelSeparator": "_",
-              "suffix": ".info"
+              "nameHex": 62,
+              "labelSeparator": "-",
+              "suffix": ".json"
             }
           ]
         }
@@ -83,8 +90,8 @@
         "scope": "manager-maintained",
         "recovery": "unavailable"
       },
-      "note": "For review only.",
-      "purpose": "Shared package data.",
+      "note": "Managed by pnpm and shared across projects. For review only.",
+      "purpose": "Stores package data shared across projects.",
       "impact": "Future installations may download packages again."
     }
   }
