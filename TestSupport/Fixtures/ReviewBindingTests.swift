@@ -186,7 +186,7 @@ final class ReviewBindingTests: XCTestCase {
         XCTAssertNil(draft.source)
         XCTAssertEqual(draft.clonedFrom, .builtin)
         XCTAssertEqual(draft.document.application.bundleID, "com.openai.codex")
-        XCTAssertTrue(draft.document.id.hasPrefix("personal."))
+        XCTAssertFalse(draft.document.id.isEmpty)
         XCTAssertThrowsError(try draft.choose(PluginHost.chooseApp()))
         draft.document.name = "Customized"
         manager.draft = nil

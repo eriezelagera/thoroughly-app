@@ -36,4 +36,4 @@ Use the verified marketplace skills explicitly for the applicable step. Reinsly 
 
 For access, eligibility, persistence or recovery apply [thoroughly-data-safety](.agents/skills/thoroughly-data-safety/SKILL.md). Reinsly cleanup covers only its own disposable resources. It has no authority over exclusions, confirmation, Trash, recovery or distribution.
 
-Open `Thoroughly.xcodeproj` for the app. Use the [ordinary Core test command](CONTRIBUTING.md#run-the-tests) with all live checks disabled. Follow [channel limits](docs/channels.md) and [fixture isolation](Tests/Fixtures/README.md). Keep test helpers outside synchronized production folders.
+Open `Thoroughly.xcodeproj` for the app. Use the [ordinary Core test command](CONTRIBUTING.md#run-the-tests) with all live checks disabled. Follow [channel limits](docs/channels.md) and [fixture isolation](TestSupport/Fixtures/README.md). Keep test helpers outside synchronized production folders.

@@ -3,7 +3,7 @@ set -euo pipefail
 cd "${0:A:h}/../.."
 mode=review
 [[ "${1:-}" == --bindings ]] && mode=bindings
-root="$(/bin/zsh Tests/Fixtures/stage.zsh "$mode")"
+root="$(/bin/zsh TestSupport/Fixtures/stage.zsh "$mode")"
 cd "$root"
 unset THOROUGHLY_TRASH_TEST THOROUGHLY_ACTIVITY_TEST
 args=(-project Thoroughly.xcodeproj -scheme Thoroughly -configuration Debug

@@ -1,5 +1,5 @@
 // Live regression. With the fresh EmptyFixture Settings window open, run
-// swift Tests/Fixtures/SettingsDisclosureCheck.swift /path/to/fixture/Thoroughly.app
+// swift TestSupport/Fixtures/SettingsDisclosureCheck.swift /path/to/fixture/Thoroughly.app
 // Requires existing Accessibility access. Never press a preference control.
 import AppKit
 

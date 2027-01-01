@@ -33,7 +33,7 @@ After installation, see [Inspect temporary files and package caches](usage.md) f
 
 Catalog, Leftovers and RuleResolver default to the process home. A sandbox home may point inside the container. A computed rule path proves no access. PathSafety opens every component from the filesystem root. A read grant on one folder cannot establish that its ancestors are reachable, that other processes are visible to Activity or that a move is safe. Keep Protected, Access needed and In use independent. See [Apple’s sandbox guidance](https://developer.apple.com/documentation/security/accessing-files-from-the-macos-app-sandbox).
 
-The [generated probe](../Tests/Fixtures/README.md) compares both configurations. The current sandbox could not traverse the external sample, establish activity coverage or load the synthetic Application Support journal with the existing verifier. A test-only descriptor walk starts at the selected root. It cannot authorize mutation. The preview has no live scan or cleanup path. Do not copy a receipt into a new container to work around failed verification.
+The [generated probe](../TestSupport/Fixtures/README.md) compares both configurations. The current sandbox could not traverse the external sample, establish activity coverage or load the synthetic Application Support journal with the existing verifier. A test-only descriptor walk starts at the selected root. It cannot authorize mutation. The preview has no live scan or cleanup path. Do not copy a receipt into a new container to work around failed verification.
 
 Keep the Direct installation and its private journal. Reopen Direct for any unfinished receipt. Compare the original location and Trash manually before dismissal. Never replay. Follow the [recovery guide](recovery.md) for rollback. An older binary may ignore newer protection rules or be unable to read the registry. Keep moves blocked if the receipt or rules cannot be verified.
 
@@ -42,7 +42,7 @@ Keep the Direct installation and its private journal. Reopen Direct for any unfi
 Run these checks as an ordinary user from the root of a trusted, reviewed commit on a Mac with Xcode selected. No Apple account or signing identity is needed.
 
 ```sh
-/usr/bin/python3 -I -B -m unittest discover -s Tests/DirectRelease -p 'test_*.py' -v
+/usr/bin/python3 -I -B -m unittest discover -s Scripts/Tests/DirectRelease -p 'test_*.py' -v
 /usr/bin/python3 -I -B Scripts/direct_release.py
 ```
 

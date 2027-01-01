@@ -14,10 +14,10 @@ The fixture replaces the app preference domain and provider. The unhosted bindin
 
 The Core test `AppleInsightTests` stays disabled by default. For an explicitly approved on-device run only, scope `THOROUGHLY_SYNTHETIC_AFM=I_AGREE_SYNTHETIC_ONLY` to a single Swift test invocation with `--filter AppleInsightTests`. Use a compatible Mac with its existing settings and no user data. Expect a generated Safari image summary and six observations on generated Paper Studio folders, including generated preview prose, uncertainty on Recovery and Staging and no tools. Record unavailable and failed cases separately. Do not change Apple Intelligence settings or the app’s consent for this check.
 
-Use `Tests/Fixtures/build-empty.command --bindings` for an unhosted native XCTest result bundle. It builds the same ReviewModel, selection, inspection coordinator and confirmation view against a private scanner, picker and recording adapter. It never opens the system chooser. The optional second argument is a fresh absolute result path.
+Use `TestSupport/Fixtures/build-empty.command --bindings` for an unhosted native XCTest result bundle. It builds the same ReviewModel, selection, inspection coordinator and confirmation view against a private scanner, picker and recording adapter. It never opens the system chooser. The optional second argument is a fresh absolute result path.
 
 ```sh
-app="$(Tests/Fixtures/build-empty.command)"
+app="$(TestSupport/Fixtures/build-empty.command)"
 open -n "$app"
 ```
 
@@ -34,7 +34,7 @@ open -n "$app" --args --journal "$id"
 
 In the rows scenario verify the protected row, select both eligible rows, cancel confirmation, then confirm the two synthetic paths. Expect one simulated move and one skip. In recovery expect moved, unconfirmed and pending rows across relaunch. Explicitly dismiss and relaunch with the same ID to verify absence. Never repeat the seed on restart.
 
-Run `Tests/Fixtures/build-empty.command --check` to persist, reopen and dismiss the synthetic batches without a GUI. Use `Tests/Fixtures/build-empty.command --compile` for a build-only check. Run `Tests/Fixtures/build-empty.command --test` for the isolated Fixture plan on an authorized local UI test host. An optional second argument sets a fresh absolute result bundle path. Stop if automation is unavailable. The normal project skips fixture UI tests. Never grant extra privileges to make a test pass.
+Run `TestSupport/Fixtures/build-empty.command --check` to persist, reopen and dismiss the synthetic batches without a GUI. Use `TestSupport/Fixtures/build-empty.command --compile` for a build-only check. Run `TestSupport/Fixtures/build-empty.command --test` for the isolated Fixture plan on an authorized local UI test host. An optional second argument sets a fresh absolute result bundle path. Stop if automation is unavailable. The normal project skips fixture UI tests. Never grant extra privileges to make a test pass.
 
 ## Grouped review
 
@@ -62,7 +62,7 @@ For a live Finder check use a new journal UUID and `--access` alone. Scan, expan
 
 ## Sandbox feasibility
 
-Run `Tests/Fixtures/build-probes.command` once on a standard account. It builds alternate entry points under local test identities. Each observes the same generated sample without requesting a grant. The activity check is ephemeral and prints no process details. A computed catalog prefix is independent of readability. The Direct harness separately tests simulated denied and stale scope decisions, balanced release, missing children and changed identities. This does not establish OS grant behavior.
+Run `TestSupport/Fixtures/build-probes.command` once on a standard account. It builds alternate entry points under local test identities. Each observes the same generated sample without requesting a grant. The activity check is ephemeral and prints no process details. A computed catalog prefix is independent of readability. The Direct harness separately tests simulated denied and stale scope decisions, balanced release, missing children and changed identities. This does not establish OS grant behavior.
 
 For a manual check use `open -n "$app" --args --fixture "$sample"` with the **Manual probe** and **Generated sample** values printed by that command. Only a person may use the chooser. Cancel to check denial. In a separate voluntary run choose only the generated Grant folder, quit and reopen with the same sample. Check saved access once. A stale, revoked, moved or partially unreadable grant must yield Access needed. Do not retry a denied grant. No test phase authorizes closing other apps or changing system privacy settings.
 

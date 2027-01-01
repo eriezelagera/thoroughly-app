@@ -1,7 +1,7 @@
 #!/bin/zsh
 set -euo pipefail
 cd "${0:A:h}/../.."
-root="$(/bin/zsh Tests/Fixtures/stage.zsh probe)"
+root="$(/bin/zsh TestSupport/Fixtures/stage.zsh probe)"
 cd "$root"
 sample="$root/$(uuidgen)"
 mkdir -p "$sample/Grant/Parent/Child"
