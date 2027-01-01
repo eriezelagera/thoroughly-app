@@ -17,7 +17,7 @@ Thoroughly squash-merges. Use the reviewed subject for a single change or summar
 ```sh
 rtk python3 Scripts/check_pr_title.py "$title"
 rtk python3 Scripts/check_pr_title.py "$title" --actual "$saved_title"
-rtk python3 -B -m unittest discover -s Tests/Shipping
+rtk python3 -B -m unittest discover -s Scripts/Tests/Shipping
 ```
 
 ## Delivery checks

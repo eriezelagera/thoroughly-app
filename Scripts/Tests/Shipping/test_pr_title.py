@@ -6,7 +6,7 @@ import sys
 import unittest
 
 
-CHECK = Path(__file__).resolve().parents[2] / "Scripts" / "check_pr_title.py"
+CHECK = Path(__file__).resolve().parents[3] / "Scripts" / "check_pr_title.py"
 TITLE = "feat(review): polish the macOS review window and keyboard navigation 🐈"
 
 

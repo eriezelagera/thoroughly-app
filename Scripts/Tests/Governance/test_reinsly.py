@@ -6,7 +6,7 @@ import tomllib
 import unittest
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 CONFIG = (ROOT / ".reinsly/config.toml").read_text()
 POLICY = tomllib.loads(CONFIG)
 INSTRUCTIONS = (ROOT / "AGENTS.md").read_text()
@@ -48,8 +48,8 @@ class ProjectRoutingTests(unittest.TestCase):
 
     def test_reviewed_reader_and_guide_mode(self):
         self.assertEqual(CONFIG.splitlines()[:2], [
-            "# Git SHA-256 783afe5ee1028db096577d708257bc52e6662098cee2ace1e4aba7448e0e8975",
-            "# Offline SHA-256 aee0e4bd670c3d60e339f9e849a5bb5c6680bb0e0b6874d4afaee99f8e9ecbcb",
+            "# Git SHA-256 53010a04ce0ed1759eb87ab9feca243720c673b36f21cb5407c879853d41890c",
+            "# Offline SHA-256 e3f957e6a314b4f782919a6df84a8d78ce5564424e07f26615b1e1fcf1d886fe",
         ])
         self.assertIs(type(POLICY["schema_version"]), int)
         self.assertEqual(POLICY["schema_version"], 2)
@@ -92,8 +92,14 @@ class ProjectRoutingTests(unittest.TestCase):
         self.assertLess(INSTRUCTIONS.index("docs/agent/tool-routing.md"),
                         INSTRUCTIONS.index("docs/agent/session-continuity.md"))
         routing = (ROOT / "docs/agent/tool-routing.md").read_text()
-        self.assertIn("Verify capture and replay are off", routing)
-        self.assertIn("only sanitized public inputs", routing)
+        privacy = routing.split("- **Privacy.**", 1)[1].split("- **Swift.**", 1)[0]
+        for safeguard in ("Allow local Context Mode capture", "No restart is required",
+                          "credentials", "raw logs", "private checkpoint contents",
+                          "filter before capture", "Never transmit sensitive data externally",
+                          "pause only the sensitive operation", "unavoidable raw private access",
+                          "verify no context mode hooks, server or tools"):
+            self.assertIn(safeguard.lower(), privacy.lower())
+        self.assertNotIn("For private work apply", privacy)
 
     def test_apple_profile_preserves_local_tool_preferences(self):
         self.assertEqual(POLICY["profiles"], ["apple"])
@@ -106,6 +112,6 @@ class ProjectRoutingTests(unittest.TestCase):
         self.assertEqual(size["reference"], 500)
         self.assertEqual(set(size["include"]), {
             "Thoroughly/**", "Config/**", "Thoroughly.xcodeproj/project.pbxproj",
-            "Packages/ThoroughlyCore/Package.swift", "Packages/ThoroughlyCore/Sources/**",
+            "Plugins/builtin/**", "Packages/ThoroughlyCore/Package.swift", "Packages/ThoroughlyCore/Sources/**",
         })
         self.assertFalse(size.get("exclude"))
