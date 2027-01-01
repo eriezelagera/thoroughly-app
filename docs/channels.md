@@ -56,6 +56,14 @@ rehearsal output. Use the release gates below for a separate distribution build.
 
 ## Release gates
 
+### Choose the Direct version
+
+Start with the latest stable [GitHub Release](https://github.com/eriezelagera/thoroughly-app/releases) for the release line. Exclude drafts and prereleases. Resolve its tag to the shipped commit and compare that revision with the proposed changes and `Config/Info.plist`. Resolve conflicting or missing release evidence before publishing.
+
+Choose the largest change since that release. For example, after `1.0.0`, a compatible rule correction can ship as `1.0.1`. Adding bundled plugins alongside that fix warrants `1.1.0`. Dropping support for existing v1 plugin files requires `2.0.0` and migration guidance. Track each [plugin version](../Plugins/README.md) separately.
+
+Use the reviewed `main` commit for Direct distribution. No standing release branch is needed. Keep the intended app version for a replacement candidate, increment the build number and repeat affected checks. Use the same `vX.Y.Z` for the stable GitHub title and tag.
+
 ### Build and verify
 
 Check the **Core tests and Direct build** job on the exact public `main` commit.
