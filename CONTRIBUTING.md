@@ -12,7 +12,7 @@ Document third-party sources and permissions in [third-party notices](THIRD_PART
 
 ## Local setup
 
-Start with [Build from source](README.md#build-from-source). The shared Xcode schemes and local Swift package work without a signing team, personal configuration, AI tools or a GitHub login. Use the [isolated fixture](Tests/Fixtures/README.md) for development scans. A separate checkout alone still has access to your real account.
+Start with [Build from source](README.md#build-from-source). The shared Xcode schemes and local Swift package work without a signing team, personal configuration, AI tools or a GitHub login. Use the [isolated fixture](TestSupport/Fixtures/README.md) for development scans. A separate checkout alone still has access to your real account.
 
 The [agent instructions](AGENTS.md), reviewer role and Serena settings support optional maintainer workflows. The [tool guide](docs/agent/tool-routing.md) describes those integrations. You can contribute with Xcode and Swift alone.
 
@@ -34,7 +34,7 @@ Explain what creates the files, how the app recreates them and what must stay un
 
 Keep the rule narrowly scoped. Age, a missing app or a cache-like name alone cannot establish that a folder is disposable. If ownership or purpose is uncertain, keep the result review-only.
 
-Start with the [personal rule contract](Plugins/README.md) and its generated examples. The [bundled catalog](Packages/ThoroughlyCore/Sources/ThoroughlyCore/Plugins/builtin/catalog.json) is a private host profile. Include a synthetic match and negative fixtures for lookalikes, protected content, missing access, active work and replaced links. Describe expected lock reasons in plain language. Never include commands, executable predicates, absolute paths, traversal or grants.
+Start with the [v1 plugin guide](Plugins/README.md) and [template](Plugins/template.json). Edit [individual bundled files](Plugins/builtin/) and follow [catalog review](docs/plugin-catalog.md) for native changes. Include a synthetic match and negative fixtures for lookalikes, protected content, missing access, active work and replaced links. Describe expected lock reasons in plain language. Never include commands, executable predicates, absolute paths, traversal or grants.
 
 Use the [community template and offline validator](Plugins/CONTRIBUTING.md) to check a proposal. Share a synthetic example in a rule issue. Keep personal exports private. A schema change needs versioned examples, malformed inputs, compatibility tests and reviewer approval. A proposal cannot enable cleanup. Community downloads remain disabled.
 
@@ -51,10 +51,19 @@ Keep changes focused and use native Apple APIs.
 | Folder inspection | [InspectionTarget](Packages/ThoroughlyCore/Sources/ThoroughlyCore/Safety/InspectionTarget.swift), FolderAccessCoordinator and FolderPicker limit rescans to the granted folder without persisting a grant |
 | Eligibility, dispatch and receipts | [Review.inspect](Packages/ThoroughlyCore/Sources/ThoroughlyCore/Review.swift) and [Activity.current, PathSafety, TrashCoordinator.run and MoveJournal](Packages/ThoroughlyCore/Sources/ThoroughlyCore/Safety) enforce the [move contract](docs/agent/moves.md) |
 | Regression tests | [ThoroughlyCoreTests](Packages/ThoroughlyCore/Tests/ThoroughlyCoreTests) |
-| Product and workflow tests | [Integration](ThoroughlyTests), [UI](ThoroughlyUITests) and [fixtures](Tests/Fixtures) |
+| Product and workflow tests | [Integration](ThoroughlyTests), [UI](ThoroughlyUITests) and [fixtures](TestSupport/Fixtures) |
 | Build and distribution | [Xcode project](Thoroughly.xcodeproj), [Core package](Packages/ThoroughlyCore/Package.swift), [Direct build](Build.command), [bundle identity](Config/Info.plist), [channels](docs/channels.md) and [resources](Thoroughly/Resources) |
 
 ## Run the tests
+
+Run the offline catalog and tooling checks from the repository root. Plugin validation samples live under [Core test fixtures](Packages/ThoroughlyCore/Tests/ThoroughlyCoreTests/Fixtures/Plugins/). Keep the positive test copy in sync with [the starter template](Plugins/template.json).
+
+```sh
+python3 -B Scripts/generate_catalog.py --check
+python3 -B -m unittest discover -s Scripts/Tests/DirectRelease
+python3 -B -m unittest discover -s Scripts/Tests/Governance
+python3 -B -m unittest discover -s Scripts/Tests/Shipping
+```
 
 Use disposable fixtures for new rules. Cover a valid match and a similar folder that must stay protected. For changes to the move logic, also test a folder that changes after the scan.
 
@@ -63,7 +72,7 @@ env -u THOROUGHLY_TRASH_TEST -u THOROUGHLY_ACTIVITY_TEST -u THOROUGHLY_SYNTHETIC
   swift test --package-path Packages/ThoroughlyCore -c release
 ```
 
-Use the [validation guide](docs/agent/validation.md) for Xcode tests and the [isolated fixture](Tests/Fixtures/README.md) for UI testing. Leave `THOROUGHLY_TRASH_TEST`, `THOROUGHLY_ACTIVITY_TEST` and `THOROUGHLY_SYNTHETIC_AFM` unset for ordinary runs. Never include unredacted logs, signing overrides or receipts in a pull request.
+Use the [validation guide](docs/agent/validation.md) for Xcode tests and the [isolated fixture](TestSupport/Fixtures/README.md) for UI testing. Leave `THOROUGHLY_TRASH_TEST`, `THOROUGHLY_ACTIVITY_TEST` and `THOROUGHLY_SYNTHETIC_AFM` unset for ordinary runs. Never include unredacted logs, signing overrides or receipts in a pull request.
 
 For a fixed scan workload, run `swift test --package-path Packages/ThoroughlyCore -c release --filter largeTreeCancellationAndFreshScan`. The test cancels a scan at the ninth folder, then scans 8,192 generated files. It reports cancellation latency, scan time, main-actor scheduling gaps and process peak memory. Run it alone for a process-level measurement. These numbers do not measure window rendering or establish a speed improvement.
 

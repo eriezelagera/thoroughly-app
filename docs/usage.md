@@ -29,4 +29,4 @@ The sheet copies commands for you to run. A package manager’s cleanup can affe
 
 **Match confidence** describes how closely the layout fits a rule. A strong match can still be protected or in use. Check the reason in **Get Info** before [reviewing a selection](../README.md#review-and-recover). Search can reveal individual files inside a folder. The production catalog moves whole folders only.
 
-Plugins propose candidates. They cannot change [bundled AI prompts](../Plugins/README.md#apple-intelligence-prompt-revisions) or authorize a move. You can [review and edit rules](../README.md#manage-and-share-plugins) offline with AI turned off.
+Plugins propose candidates. They cannot change [bundled AI prompts](plugin-catalog.md#apple-intelligence-prompt-revisions) or authorize a move. You can [review and edit rules](../README.md#manage-and-share-plugins) offline with AI turned off.

@@ -52,6 +52,8 @@ Possible leftovers and plugin observations have limited evidence. Missing inform
 
 ## Customize your cleaning plugins
 
+[Browse bundled plugins](Plugins/builtin/) · [Create a plugin](Plugins/README.md#create-your-first-plugin) · [Contribute](Plugins/CONTRIBUTING.md) · [Plugin Specification v1](Plugins/schema/v1.json)
+
 Open **Cleaning Plugins** in the Direct app. Under **Installed**, expand an app to see what each bundled rule looks for. Turn individual rules on or off, search by app or rule name, or choose **Show all plugins** to include undetected apps and command-line tools. Disabling a rule hides its results and keeps its protections in place.
 
 You can create a personal plugin without writing code. Suppose an app caches HEIC previews in a `Thumbnails` folder. Here’s how to flag previews that have gone at least 30 days without a copy, edit or metadata change.
@@ -98,7 +100,7 @@ After [building the Direct app](#build-from-source), drop **Xcode** onto the win
 
 The catalog includes selected caches for npm, npx, pip, Gradle, Homebrew, Steam, JetBrains Air, Codex and Xcode. The uv cache is review-only. Dropping IntelliJ IDEA or Android Studio filters for Gradle caches.
 
-Use **Command-F** to find files inside a result. The current catalog moves whole folders only. Clear the search to select an eligible folder. Removing one child in final review drops the entire folder from the plan. The [isolated Safari sample](Tests/Fixtures/README.md) demonstrates individual file selection with generated data only.
+Use **Command-F** to find files inside a result. The current catalog moves whole folders only. Clear the search to select an eligible folder. Removing one child in final review drops the entire folder from the plan. The [isolated Safari sample](TestSupport/Fixtures/README.md) demonstrates individual file selection with generated data only.
 
 ## Exclude results
 
@@ -176,11 +178,22 @@ env -u THOROUGHLY_TRASH_TEST -u THOROUGHLY_ACTIVITY_TEST -u THOROUGHLY_SYNTHETIC
 open dist/Thoroughly.app
 ```
 
-Run `./Build.command` to build and launch in one step. It keeps an existing build in a unique staging folder under `dist`. The script disables code coverage for the Direct Release build and checks the executable before replacing a previous build. Test coverage settings stay separate. Use the [isolated fixture](Tests/Fixtures/README.md) for development scans.
+Run `./Build.command` to build and launch in one step. It keeps an existing build in a unique staging folder under `dist`. The script disables code coverage for the Direct Release build and checks the executable before replacing a previous build. Test coverage settings stay separate. Use the [isolated fixture](TestSupport/Fixtures/README.md) for development scans.
 
 **Updating a local build?** Keep the previous Direct app and a compatible backup of its state. Check any outstanding receipt first. The build script stages a local app without an installer or automatic updater. It does not migrate your settings to a different channel. These builds have no distribution approval.
 
 **Thoroughly-Store** is a locked sandbox preview with its own identity. Keep your original Direct app for receipt recovery. See the [channel notes](docs/channels.md).
+
+## Project structure
+
+| Location | Contents |
+| --- | --- |
+| [Thoroughly](Thoroughly/) | SwiftUI macOS app |
+| [Plugins](Plugins/) | Bundled plugin files, v1 schema and starter template |
+| [ThoroughlyCore](Packages/ThoroughlyCore/) | Swift package for scanning, policy and recovery, with [Core tests](Packages/ThoroughlyCore/Tests/) |
+| [ThoroughlyTests](ThoroughlyTests/) and [ThoroughlyUITests](ThoroughlyUITests/) | Xcode packaging and UI tests |
+| [TestSupport](TestSupport/Fixtures/) | Isolated macOS fixtures |
+| [Scripts](Scripts/) | Catalog and release tooling with [Python tests](Scripts/Tests/) |
 
 ## Contributing
 
