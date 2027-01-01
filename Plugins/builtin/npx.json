@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "thoroughly.npx",
+  "version": "1.0.0",
+  "minimumHostVersion": "0.1.0",
+  "name": "npx",
+  "detection": {
+    "type": "filesystem",
+    "tool": "npx"
+  },
+  "rules": {
+    "npx-tools": {
+      "name": "npx tools",
+      "discovery": {
+        "root": "home",
+        "components": [
+          ".npm",
+          "_npx"
+        ]
+      },
+      "validation": {
+        "profile": "cache"
+      },
+      "preview": {
+        "type": "inventory"
+      },
+      "cleanup": {
+        "type": "trash",
+        "unit": "whole-folder"
+      },
+      "note": "Future installs may need to download packages again.",
+      "purpose": "Stores copies of tools used by npx.",
+      "impact": "The tool may need to download again."
+    }
+  },
+  "package": {
+    "processes": [
+      "npm",
+      "node",
+      "npx"
+    ],
+    "payload": "cache",
+    "disposition": "legacyFolder"
+  }
+}

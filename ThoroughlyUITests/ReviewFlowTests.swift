@@ -9,7 +9,7 @@ class FixtureTestCase: XCTestCase {
         let products = Bundle.main.bundleURL.deletingLastPathComponent()
         let app = products.appendingPathComponent("Thoroughly.app")
         try XCTSkipUnless(Bundle(url: app)?.bundleIdentifier == "local.thoroughly.EmptyFixture",
-                          "Use Tests/Fixtures/build-empty.command --test")
+                          "Use TestSupport/Fixtures/build-empty.command --test")
         return XCUIApplication(url: app)
     }
 

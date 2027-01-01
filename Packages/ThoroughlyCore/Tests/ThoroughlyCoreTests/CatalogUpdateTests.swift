@@ -194,7 +194,11 @@ extension CatalogUpdateTests {
             let state = try await store.refreshCatalog()
             let installed = try await store.approve(store.review(state.offers[0], app: app, in: state))
             var copy = state.offers[0].value.document
-            #expect(throws: (any Error).self) { try copy.json() }
+            let sameID = try copy.json()
+            #expect(try !PluginValidator.personal(sameID).community)
+            await #expect(throws: (any Error).self) {
+                try await store.publish(sameID, app: app, replacing: nil, in: installed)
+            }
             copy.id = "personal.copy"
             let result = try await store.publish(copy.json(), app: app, replacing: nil, in: installed)
             let revoke = try sample.store(root, sequence: 2, revoked: [sample.release().digest])

@@ -83,7 +83,7 @@ struct BuiltinCatalog {
               SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == digest
         else { throw PluginIssue("catalog", "Missing or changed resource") }
         let bundle = try PluginValidator.decode(BundledPlugin.Catalog.self, bytes: data, bundled: true)
-        guard bundle.schemaVersion == 3, bundle.version == "1.0.0" else { throw PluginIssue("catalog.version") }
+        guard bundle.schemaVersion == 1, bundle.version == "1.0.0" else { throw PluginIssue("catalog.version") }
         var rules = try BundledPlugin.declarations(in: bundle)
         guard let position = rules.firstIndex(where: { $0.id == workspaceID }),
               rules[position].adapter == .mobilebuildmcp else { throw PluginIssue("catalog.workspace") }

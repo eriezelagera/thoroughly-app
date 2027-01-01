@@ -1,7 +1,7 @@
 import Foundation
 
 /// JSONDecoder coalesces duplicate keys and ignores unknown ones. Walk just the
-/// bounded v1 import or v3 bundle syntax first, decoding keys before testing identity.
+/// bounded v1 plugin and catalog syntax first, decoding keys before testing identity.
 /// Only strings, unsigned integers, arrays and objects occur in either profile.
 struct PluginPreflight {
     private let bytes: [UInt8]

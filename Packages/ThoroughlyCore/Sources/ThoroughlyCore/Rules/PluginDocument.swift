@@ -1,5 +1,34 @@
 import Foundation
 
+/// One wire document for both literal file matches and native resource declarations.
+/// Decoding a variant grants no permissions. Each host entry point selects its allowed variant.
+enum PluginManifest: Codable, Sendable {
+    case patterns(PluginDocument)
+    case resources(BundledPlugin)
+
+    private enum Field: String, CodingKey { case schemaVersion, detection, application }
+
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: Field.self)
+        guard try fields.decode(Int.self, forKey: .schemaVersion) == 1,
+              fields.contains(.detection) != fields.contains(.application) else {
+            throw PluginIssue("schemaVersion", "Expected one v1 matching strategy")
+        }
+        if fields.contains(.detection) {
+            self = .resources(try BundledPlugin(from: decoder))
+        } else {
+            self = .patterns(try PluginDocument(from: decoder))
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        switch self {
+        case .patterns(let document): try document.encode(to: encoder)
+        case .resources(let document): try document.encode(to: encoder)
+        }
+    }
+}
+
 /// The v1 wire format carries no provenance, policy, scan URLs or executable instructions.
 public struct PluginDocument: Codable, Equatable, Sendable {
     enum Mode: String, Codable { case standard, intelligent, hybrid }
@@ -46,6 +75,7 @@ public struct PluginIssue: LocalizedError {
 struct PersonalRevision: Sendable {
     let bytes: Data
     let document: PluginDocument
+    let community: Bool
     // Compatible modes retain deterministic review scopes even when AI is off.
     var active: Bool {
         switch (document.mode, document.intelligence?.task) {
@@ -54,7 +84,8 @@ struct PersonalRevision: Sendable {
         }
     }
 
-    init(bytes: Data, document: PluginDocument) {
+    init(bytes: Data, document: PluginDocument, community: Bool = false) {
+        self.community = community
         self.bytes = bytes
         self.document = document
     }
@@ -62,7 +93,9 @@ struct PersonalRevision: Sendable {
 
 extension PluginValidator {
     static func personal(_ bytes: Data) throws -> PersonalRevision {
-        let document = try decode(PluginDocument.self, bytes: bytes)
+        guard case .patterns(let document) = try decode(PluginManifest.self, bytes: bytes) else {
+            throw PluginIssue("rules")
+        }
         try validate(document)
         return PersonalRevision(bytes: bytes, document: document)
     }

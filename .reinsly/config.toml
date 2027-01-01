@@ -1,5 +1,5 @@
-# Git SHA-256 783afe5ee1028db096577d708257bc52e6662098cee2ace1e4aba7448e0e8975
-# Offline SHA-256 aee0e4bd670c3d60e339f9e849a5bb5c6680bb0e0b6874d4afaee99f8e9ecbcb
+# Git SHA-256 53010a04ce0ed1759eb87ab9feca243720c673b36f21cb5407c879853d41890c
+# Offline SHA-256 e3f957e6a314b4f782919a6df84a8d78ce5564424e07f26615b1e1fcf1d886fe
 schema_version = 2
 profiles = ["apple"]
 continuity = { owner = "provider", checkpoint_dir = ".agents/local" }
@@ -32,5 +32,5 @@ context = { mode = "preferred", provider = "context-mode" }
 reference = 500
 include = [
     "Thoroughly/**", "Config/**", "Thoroughly.xcodeproj/project.pbxproj",
-    "Packages/ThoroughlyCore/Package.swift", "Packages/ThoroughlyCore/Sources/**",
+    "Plugins/builtin/**", "Packages/ThoroughlyCore/Package.swift", "Packages/ThoroughlyCore/Sources/**",
 ]

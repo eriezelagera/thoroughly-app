@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "id": "thoroughly.pip",
+  "version": "1.0.0",
+  "minimumHostVersion": "0.1.0",
+  "name": "pip",
+  "detection": {
+    "type": "filesystem",
+    "tool": "pip"
+  },
+  "rules": {
+    "pip-downloads": {
+      "name": "pip downloads",
+      "discovery": {
+        "root": "home",
+        "components": [
+          "Library",
+          "Caches",
+          "pip",
+          "http-v2"
+        ]
+      },
+      "validation": {
+        "profile": "cache"
+      },
+      "preview": {
+        "type": "inventory"
+      },
+      "cleanup": {
+        "type": "trash",
+        "unit": "whole-folder"
+      },
+      "note": "Future installs may need to download packages again.",
+      "purpose": "Stores downloaded Python package responses.",
+      "impact": "Future installs may need another download."
+    }
+  },
+  "package": {
+    "processes": [
+      "pip",
+      "python"
+    ],
+    "payload": "cache",
+    "disposition": "legacyFolder"
+  }
+}

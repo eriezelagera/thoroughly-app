@@ -41,7 +41,7 @@ struct CatalogIndex: Sendable, Equatable {
         let digest = CatalogRelease.digest(revision.bytes)
         guard let release = manifest.releases.first(where: { $0.id == id && $0.digest == digest })
         else { throw Check.changed }
-        _ = try revision.validate(id: id)
+        _ = try revision.validate(id: id, origin: .community)
         return try release.verify(revision.bytes)
     }
 }
@@ -126,11 +126,11 @@ extension PluginStore {
         if let item = state.items.first(where: { $0.id == offer.id }) {
             guard item.source == .community, let active = item.active, active.app == app,
                   active.bytes != offer.bytes,
-                  try active.validate(id: item.id).document.application.bundleID == doc.application.bundleID
+                  try active.validate(id: item.id, origin: item.source).document.application.bundleID == doc.application.bundleID
             else { throw PluginIssue("Conflicting app or revision") }
         }
         let revision = Revision(offer.bytes, app: app)
-        let preview = try resolvePreview(doc, revision: revision, in: state, source: nil)
+        let preview = try resolvePreview(doc, revision: revision, in: state, source: nil, origin: .community)
         return CatalogReview(offer: offer, state: state, preview: preview, app: app, installation: installation)
     }
 

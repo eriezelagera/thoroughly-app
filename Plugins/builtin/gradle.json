@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "id": "thoroughly.gradle",
+  "version": "1.0.0",
+  "minimumHostVersion": "0.1.0",
+  "name": "Gradle",
+  "detection": {
+    "type": "filesystem",
+    "tool": "gradle"
+  },
+  "rules": {
+    "gradle-jars": {
+      "name": "Gradle JAR cache",
+      "discovery": {
+        "root": "home",
+        "components": [
+          ".gradle",
+          "caches",
+          "jars-9"
+        ]
+      },
+      "validation": {
+        "profile": "cache"
+      },
+      "preview": {
+        "type": "inventory"
+      },
+      "cleanup": {
+        "type": "trash",
+        "unit": "whole-folder"
+      },
+      "note": "Gradle may regenerate JARs on the next build.",
+      "purpose": "Stores generated Java archives for Gradle builds.",
+      "impact": "The next build may take longer."
+    }
+  },
+  "package": {
+    "processes": [
+      "java",
+      "gradle",
+      "idea"
+    ],
+    "payload": "cache",
+    "exclusion": ".gradle",
+    "versioned": {
+      "children": [
+        "transforms",
+        "generated-gradle-jars"
+      ],
+      "note": "Generated Gradle files. The next build may take longer.",
+      "applications": [
+        "com.jetbrains.intellij",
+        "com.jetbrains.intellij.ce",
+        "com.google.android.studio"
+      ]
+    },
+    "disposition": "legacyFolder"
+  }
+}

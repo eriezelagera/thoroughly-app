@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "id": "thoroughly.uv",
+  "version": "1.0.0",
+  "minimumHostVersion": "0.1.0",
+  "name": "uv",
+  "detection": {
+    "type": "executable",
+    "tool": "uv"
+  },
+  "operations": {
+    "locate": {
+      "capability": "manager.resolve-directory",
+      "operationVersion": 1,
+      "arguments": [
+        "cache",
+        "dir"
+      ],
+      "inspectionOptions": [
+        "--offline",
+        "--no-config"
+      ]
+    },
+    "preview": {
+      "capability": "manager.measure-size",
+      "operationVersion": 1,
+      "arguments": [
+        "cache",
+        "size"
+      ],
+      "inspectionOptions": [
+        "--offline",
+        "--no-config",
+        "--preview-features",
+        "cache-size",
+        "--output-format",
+        "machine"
+      ]
+    },
+    "cleanup": {
+      "capability": "manager.prune",
+      "operationVersion": 1,
+      "arguments": [
+        "cache",
+        "prune"
+      ]
+    }
+  },
+  "rules": {
+    "uv-packages": {
+      "name": "uv packages",
+      "discovery": {
+        "root": "home",
+        "components": [
+          ".cache",
+          "uv"
+        ],
+        "operation": "locate"
+      },
+      "validation": {
+        "profile": "buckets",
+        "marker": "CACHEDIR.TAG",
+        "optional": [
+          ".gitignore",
+          ".lock"
+        ],
+        "directories": [
+          "archive-v0",
+          "archive-metadata-v0",
+          "builds-v0",
+          "environments-v2",
+          "files-v0",
+          "flat-index-v7",
+          "git-v2",
+          "interpreter-v6",
+          "simple-v28",
+          "sdists-v11",
+          "wheels-v8",
+          "python-v1",
+          "binaries-v0",
+          "osv-v1"
+        ]
+      },
+      "preview": {
+        "operation": "preview",
+        "type": "measurement",
+        "measures": "total-size"
+      },
+      "cleanup": {
+        "operation": "cleanup",
+        "scope": "cache",
+        "recovery": "unavailable"
+      },
+      "note": "Managed by uv. May include active tools and linked environments. Review only.",
+      "purpose": "Stores packages and potentially linked environments for uv.",
+      "impact": "Changing these files may disrupt active tools."
+    }
+  },
+  "package": {
+    "processes": [],
+    "payload": "cache",
+    "inspectionProcesses": [
+      "uv",
+      "uvx"
+    ],
+    "scopeNote": "Only this folder was measured. uv hasn’t confirmed the cache location.",
+    "confidence": "High · uv cache layout",
+    "warning": "Size covers the whole cache. There’s no prune preview. Pruning removes unused entries and centralized project environments. Symlinks to removed files will break.",
+    "disposition": "review"
+  }
+}

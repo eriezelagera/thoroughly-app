@@ -17,7 +17,7 @@ public extension PluginStore {
 
 extension PluginStore.Item {
     var applicationIssue: PluginStore.ApplicationIssue? {
-        guard let active, let revision = try? active.validate(id: id) else { return .unverified }
+        guard let active, let revision = try? active.validate(id: id, origin: source) else { return .unverified }
         // A missing Info.plist is not evidence that the app itself is gone.
         let fd = open(active.app.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW_ANY | O_NONBLOCK)
         guard fd >= 0 else {
@@ -65,7 +65,7 @@ extension RuleResolver {
         try supported([system.majorVersion, system.minorVersion, system.patchVersion],
                       doc.minimumOS, doc.maximumOS, "OS")
         let version = installation.version.flatMap(PluginValidator.version)
-        let community = doc.id.hasPrefix("community.")
+        let community = revision.community
         if community && version == nil { throw PluginIssue("App version") }
         if let version {
             try supported(version, doc.application.minimumVersion, doc.application.maximumVersion, "application.version")

@@ -33,7 +33,7 @@ struct DiscoveryCoordinator: Sendable {
             let (installation, appIdentity) = try identify(app)
             let id = installation.bundleID
             guard Rule.family(id) == nil, try !state.items.contains(where: { item in
-                try item.active?.validate(id: item.id).document.application.bundleID.lowercased() == id.lowercased()
+                try item.active?.validate(id: item.id, origin: item.source).document.application.bundleID.lowercased() == id.lowercased()
             }) else { throw DiscoveryIssue.supported }
             let budget = Discovery(limit: limit, permits: permits)
             let caches = home.appending(path: "Library/Caches", directoryHint: .isDirectory)

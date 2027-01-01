@@ -23,7 +23,7 @@ Persist all pending rows first and each attempting row before dispatch. Persist 
 
 ## Proof
 
-Run the [ordinary checks](validation.md), [isolated recovery UI](../../Tests/Fixtures/README.md) and, with separate approval, the [generated Trash test](../../CONTRIBUTING.md). The optional native activity test below requires separate approval to inspect process and open-file metadata on the local Mac. It observes the two generated processes through the system probes and checks the complete result independently. A positive match in a filtered test snapshot never grants production authority.
+Run the [ordinary checks](validation.md), [isolated recovery UI](../../TestSupport/Fixtures/README.md) and, with separate approval, the [generated Trash test](../../CONTRIBUTING.md). The optional native activity test below requires separate approval to inspect process and open-file metadata on the local Mac. It observes the two generated processes through the system probes and checks the complete result independently. A positive match in a filtered test snapshot never grants production authority.
 
 ```sh
 env -u THOROUGHLY_TRASH_TEST -u THOROUGHLY_SYNTHETIC_AFM THOROUGHLY_ACTIVITY_TEST=1 swift test --package-path Packages/ThoroughlyCore -c release --filter nativeProbeFindsGeneratedOpenHandleAndCLI

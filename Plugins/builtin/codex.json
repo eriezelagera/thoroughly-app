@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "id": "thoroughly.codex",
+  "version": "1.0.0",
+  "minimumHostVersion": "0.1.0",
+  "name": "Codex",
+  "detection": {
+    "type": "application",
+    "bundleID": "com.openai.codex"
+  },
+  "rules": {
+    "codex-cache": {
+      "name": "Codex • Web cache",
+      "discovery": {
+        "root": "userCaches",
+        "components": [
+          "Codex",
+          "Default",
+          "Cache",
+          "Cache_Data"
+        ]
+      },
+      "validation": {
+        "profile": "chromium-simple-cache"
+      },
+      "preview": {
+        "type": "inventory"
+      },
+      "cleanup": {
+        "type": "trash",
+        "unit": "whole-folder"
+      },
+      "note": "Cached web resources. Excludes session history.",
+      "purpose": "Stores resources used by the Codex interface.",
+      "impact": "The next launch may take longer."
+    },
+    "codex-js": {
+      "name": "Codex • JavaScript",
+      "discovery": {
+        "root": "userCaches",
+        "components": [
+          "Codex",
+          "Default",
+          "Code Cache",
+          "js"
+        ]
+      },
+      "validation": {
+        "profile": "chromium-simple-cache"
+      },
+      "preview": {
+        "type": "inventory"
+      },
+      "cleanup": {
+        "type": "trash",
+        "unit": "whole-folder"
+      },
+      "note": "Cached web resources. Excludes session history.",
+      "purpose": "Stores resources used by the Codex interface.",
+      "impact": "The next launch may take longer."
+    }
+  }
+}

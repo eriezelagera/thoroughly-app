@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "id": "thoroughly.xcode",
+  "version": "1.0.0",
+  "minimumHostVersion": "0.1.0",
+  "name": "Xcode",
+  "detection": {
+    "type": "application",
+    "bundleID": "com.apple.dt.Xcode"
+  },
+  "rules": {
+    "xcode-sdk": {
+      "name": "Xcode • SDKExplicitPrecompiledModules",
+      "discovery": {
+        "root": "xcodeDerivedData",
+        "components": [
+          "SDKExplicitPrecompiledModules"
+        ]
+      },
+      "validation": {
+        "profile": "xcode-compiler-cache",
+        "inspectionOnly": [
+          "tombstone",
+          ".tombstone"
+        ]
+      },
+      "preview": {
+        "type": "inventory"
+      },
+      "cleanup": {
+        "type": "trash",
+        "unit": "whole-folder"
+      },
+      "note": "Shared compiler cache. Xcode rebuilds it when needed.",
+      "purpose": "Stores shared compiler data for Xcode builds.",
+      "impact": "Xcode may take longer to build while it recreates these files."
+    },
+    "xcode-module": {
+      "name": "Xcode • ModuleCache.noindex",
+      "discovery": {
+        "root": "xcodeDerivedData",
+        "components": [
+          "ModuleCache.noindex"
+        ]
+      },
+      "validation": {
+        "profile": "xcode-compiler-cache",
+        "inspectionOnly": [
+          "tombstone",
+          ".tombstone"
+        ]
+      },
+      "preview": {
+        "type": "inventory"
+      },
+      "cleanup": {
+        "type": "trash",
+        "unit": "whole-folder"
+      },
+      "note": "Shared compiler cache. Xcode rebuilds it when needed.",
+      "purpose": "Stores shared compiler data for Xcode builds.",
+      "impact": "Xcode may take longer to build while it recreates these files."
+    },
+    "xcode-stat": {
+      "name": "Xcode • SDKStatCaches.noindex",
+      "discovery": {
+        "root": "xcodeDerivedData",
+        "components": [
+          "SDKStatCaches.noindex"
+        ]
+      },
+      "validation": {
+        "profile": "xcode-compiler-cache",
+        "inspectionOnly": [
+          "tombstone",
+          ".tombstone"
+        ]
+      },
+      "preview": {
+        "type": "inventory"
+      },
+      "cleanup": {
+        "type": "trash",
+        "unit": "whole-folder"
+      },
+      "note": "Shared compiler cache. Xcode rebuilds it when needed.",
+      "purpose": "Stores shared compiler data for Xcode builds.",
+      "impact": "Xcode may take longer to build while it recreates these files."
+    }
+  }
+}

@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "id": "thoroughly.air",
+  "version": "1.0.0",
+  "minimumHostVersion": "0.1.0",
+  "name": "JetBrains Air",
+  "detection": {
+    "type": "application",
+    "bundleID": "com.jetbrains.air"
+  },
+  "rules": {
+    "air-downloads": {
+      "name": "JetBrains Air downloads",
+      "discovery": {
+        "root": "userCaches",
+        "components": [
+          "JetBrains",
+          "Air",
+          "download-api",
+          "downloads"
+        ]
+      },
+      "validation": {
+        "profile": "cache"
+      },
+      "preview": {
+        "type": "inventory"
+      },
+      "cleanup": {
+        "type": "trash",
+        "unit": "whole-folder"
+      },
+      "note": "Future installs may need to download packages again.",
+      "purpose": "Stores resources downloaded by JetBrains Air.",
+      "impact": "Air may fetch these resources again."
+    },
+    "air-artifacts": {
+      "name": "JetBrains Air • downloaded_artifacts",
+      "discovery": {
+        "root": "userCaches",
+        "components": [
+          "JetBrains",
+          "Air",
+          "downloaded_artifacts"
+        ]
+      },
+      "validation": {
+        "profile": "cache"
+      },
+      "preview": {
+        "type": "inventory"
+      },
+      "cleanup": {
+        "type": "trash",
+        "unit": "whole-folder"
+      },
+      "note": "Air may download or regenerate these cached resources.",
+      "purpose": "Stores resources downloaded by JetBrains Air.",
+      "impact": "Air may fetch these resources again."
+    },
+    "air-code": {
+      "name": "JetBrains Air • downloaded-code-cache",
+      "discovery": {
+        "root": "userCaches",
+        "components": [
+          "JetBrains",
+          "Air",
+          "downloaded-code-cache"
+        ]
+      },
+      "validation": {
+        "profile": "cache"
+      },
+      "preview": {
+        "type": "inventory"
+      },
+      "cleanup": {
+        "type": "trash",
+        "unit": "whole-folder"
+      },
+      "note": "Air may download or regenerate these cached resources.",
+      "purpose": "Stores resources downloaded by JetBrains Air.",
+      "impact": "Air may fetch these resources again."
+    },
+    "air-web": {
+      "name": "JetBrains Air • cef_cache",
+      "discovery": {
+        "root": "userCaches",
+        "components": [
+          "JetBrains",
+          "Air",
+          "cef_cache"
+        ]
+      },
+      "validation": {
+        "profile": "air-web-cache"
+      },
+      "preview": {
+        "type": "inventory"
+      },
+      "cleanup": {
+        "type": "trash",
+        "unit": "whole-folder"
+      },
+      "note": "Air may download or regenerate these cached resources.",
+      "purpose": "Stores JetBrains Air web resources.",
+      "impact": "Loading may take longer while resources are rebuilt."
+    }
+  }
+}

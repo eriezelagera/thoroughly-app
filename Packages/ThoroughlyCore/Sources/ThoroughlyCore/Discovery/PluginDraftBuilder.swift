@@ -14,7 +14,7 @@ public struct PluginDraftBuilder: Sendable {
         var draft = PluginDocument.draft()
         draft.application.bundleID = scope.bundleID
         let digest = SHA256.hash(data: Data(scope.bundleID.utf8)).prefix(16)
-        draft.id = "personal.discovery-" + digest.map { String(format: "%02x", $0) }.joined()
+        draft.id = "discovery-" + digest.map { String(format: "%02x", $0) }.joined()
         let name = scope.app.deletingPathExtension().lastPathComponent
         draft.name = (try? PluginValidator.prose(name, field: "name")) == nil ? "Personal previews" : name
         draft.rules = try folders.map { folder in

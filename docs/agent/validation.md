@@ -39,15 +39,16 @@ codesign --verify --strict dist/Thoroughly.app
 codesign -d --entitlements - dist/Thoroughly.app
 ```
 
-Inspect the executable name, bundle ID, minimum version, resources and icon. Confirm the 10 expected 1x/2x icon representations. Launch the packaged app without scanning the real home directory. For the adjacent empty state use [the isolated fixture](../../Tests/Fixtures/README.md). Do not enable the opt-in Trash test in routine checks.
+Inspect the executable name, bundle ID, minimum version, resources and icon. Confirm the 10 expected 1x/2x icon representations. Launch the packaged app without scanning the real home directory. For the adjacent empty state use [the isolated fixture](../../TestSupport/Fixtures/README.md). Do not enable the opt-in Trash test in routine checks.
 
-Use a fresh directory for the native scheme and result bundle. Verify the current scheme and macOS destination before testing. Run the example in a native terminal and confirm the architecture matches the listed destination.
+Use a fresh physical directory for the native scheme and result bundle. A temporary path through a symlink can fail the resource reader’s no-follow checks. Verify the current scheme and macOS destination before testing. Run the example in a native terminal and confirm the architecture matches the listed destination.
 
 ```sh
 xcodebuild -list -project Thoroughly.xcodeproj -json
 xcodebuild -showdestinations -project Thoroughly.xcodeproj -scheme Thoroughly
 destination="platform=macOS,arch=$(uname -m)"
-proof="$(mktemp -d)"
+mkdir -p .build
+proof="$(mktemp -d "$PWD/.build/proof.XXXXXXXX")"
 (cd Packages/ThoroughlyCore && env -u THOROUGHLY_TRASH_TEST -u THOROUGHLY_ACTIVITY_TEST -u THOROUGHLY_SYNTHETIC_AFM xcodebuild test -scheme ThoroughlyCore-Package \
   -destination "$destination" -derivedDataPath "$proof/DerivedData" \
   -resultBundlePath "$proof/Core.xcresult")
@@ -73,4 +74,4 @@ Record the supported whole-folder workflow and outstanding evidence in each revi
 - **Spoken VoiceOver.** Keep native labels, keyboard navigation and automated checks for mixed, selected, unchecked and disabled controls. Reopen with a live VoiceOver walkthrough of the generated review, including grouping, hidden selection, confirmation and cancellation. Record the spoken states and focus order before claiming speech support has been verified.
 - **Production individual-file removal.** Keep production units whole-folder only. Showing a child or matching it in search cannot select the parent or enable a file move. Keep the generated three-file test, untouched sibling, replacement and atomic-folder rejection checks. Reopen only with separately authorized, app-version-specific evidence that removing one file leaves related files and references usable. Require native eligibility and fresh dispatch checks, cancellation, recovery and independent review before enabling a production pattern.
 
-The [isolated fixture](../../Tests/Fixtures/README.md) can verify changed filesystem identity and presentation. Real OS revocation, permission loss and distribution behavior remain separate proof obligations.
+The [isolated fixture](../../TestSupport/Fixtures/README.md) can verify changed filesystem identity and presentation. Real OS revocation, permission loss and distribution behavior remain separate proof obligations.

@@ -121,7 +121,7 @@ func uncertainNestedWorkspaceRevokesFinalMove(enabled: Bool, fault: String) asyn
             paths += (shared + ["Index.noindex", "CompilationCache.noindex"]).map { name + "/" + $0 }
         }
         let extensions = try JSONDecoder().decode([ManagerCapabilityTests.Fixture].self,
-            from: Data(contentsOf: plugins.appending(path: "fixtures/v3/acceptance.json")))
+            from: Data(contentsOf: plugins.appending(path: "native/acceptance.json")))
         paths += extensions.map(\.path)
         #expect(rules.map(\.id).sorted() == paths.map { s.root.path + "/" + $0 }.sorted())
         let locked = rules.filter { $0.buildRoot == nil && $0.reviewOnly }

@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "id": "thoroughly.npm",
+  "version": "1.0.0",
+  "minimumHostVersion": "0.1.0",
+  "name": "npm",
+  "detection": {
+    "type": "filesystem",
+    "tool": "npm"
+  },
+  "rules": {
+    "npm-packages": {
+      "name": "npm packages",
+      "discovery": {
+        "root": "home",
+        "components": [
+          ".npm",
+          "_cacache"
+        ]
+      },
+      "validation": {
+        "profile": "npm-content-addressed"
+      },
+      "preview": {
+        "type": "inventory"
+      },
+      "cleanup": {
+        "type": "trash",
+        "unit": "whole-folder"
+      },
+      "note": "Future installs may need to download packages again.",
+      "purpose": "Stores package data for reuse by npm.",
+      "impact": "Future installs may download packages again."
+    }
+  },
+  "package": {
+    "processes": [
+      "npm",
+      "node",
+      "npx"
+    ],
+    "payload": "contentAddressed",
+    "exclusion": ".npm",
+    "disposition": "legacyFolder"
+  }
+}

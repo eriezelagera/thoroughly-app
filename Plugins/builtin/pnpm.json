@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "id": "thoroughly.pnpm",
+  "name": "pnpm",
+  "version": "1.0.0",
+  "minimumHostVersion": "0.1.0",
+  "detection": {
+    "type": "executable",
+    "tool": "pnpm"
+  },
+  "operations": {
+    "locate": {
+      "capability": "manager.resolve-directory",
+      "operationVersion": 1,
+      "arguments": [
+        "store",
+        "path"
+      ]
+    },
+    "cleanup": {
+      "capability": "manager.prune",
+      "operationVersion": 1,
+      "arguments": [
+        "store",
+        "prune"
+      ]
+    }
+  },
+  "package": {
+    "processes": [
+      "pnpm",
+      "node"
+    ],
+    "payload": "cache",
+    "disposition": "review",
+    "confidence": "High · Expected store layout",
+    "inspectionProcesses": [
+      "pnpm",
+      "node"
+    ],
+    "scopeNote": "Only this folder was measured. pnpm hasn’t confirmed the active store.",
+    "warning": "Pruning can remove unreferenced packages and metadata beyond this folder. Other projects may need to download packages again."
+  },
+  "rules": {
+    "pnpm-store": {
+      "name": "pnpm store",
+      "discovery": {
+        "root": "home",
+        "operation": "locate",
+        "components": [
+          "Library",
+          "pnpm",
+          "store",
+          "v10"
+        ]
+      },
+      "validation": {
+        "profile": "buckets",
+        "directories": [
+          "files",
+          "index"
+        ],
+        "objects": {
+          "files": [
+            {
+              "shardHex": 2,
+              "nameHex": 126
+            },
+            {
+              "shardHex": 2,
+              "nameHex": 126,
+              "suffix": "-exec"
+            }
+          ],
+          "index": [
+            {
+              "shardHex": 2,
+              "nameHex": 62,
+              "labelSeparator": "-",
+              "suffix": ".json"
+            }
+          ]
+        }
+      },
+      "preview": {
+        "type": "inventory"
+      },
+      "cleanup": {
+        "operation": "cleanup",
+        "scope": "manager-maintained",
+        "recovery": "unavailable"
+      },
+      "note": "Managed by pnpm and shared across projects. For review only.",
+      "purpose": "Stores package data shared across projects.",
+      "impact": "Future installations may download packages again."
+    }
+  }
+}

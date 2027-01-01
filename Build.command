@@ -3,6 +3,7 @@ set -euo pipefail
 cd "${0:A:h}"
 [[ $# == 0 || ( $# == 1 && "${1:-}" == --build-only ) ]] || { echo "Usage: ./Build.command [--build-only]" >&2; exit 2; }
 [[ ! -L dist && ! -L .build ]] || { echo "Refusing linked output directory." >&2; exit 1; }
+/usr/bin/python3 -I -B Scripts/generate_catalog.py --check
 mkdir -p .build dist
 derived="$PWD/.build/Direct"
 xcodebuild -project Thoroughly.xcodeproj -scheme Thoroughly -configuration Release \

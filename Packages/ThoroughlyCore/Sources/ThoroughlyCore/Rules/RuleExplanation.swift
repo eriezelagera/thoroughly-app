@@ -17,7 +17,7 @@ extension PersonalRevision {
     func explanation(for rule: PluginDocument.Pattern) -> RuleExplanation {
         let types = rule.extensions.map { "*." + $0 }.joined(separator: ", ")
         let location = rule.components.joined(separator: "/")
-        let source = document.id.hasPrefix("community.") ?
+        let source = community ?
             String(localized: "Community plugin · \(document.name) · \(document.version)") :
             String(localized: "Personal plugin · \(document.name) · \(document.version)")
         return RuleExplanation(source: source,
