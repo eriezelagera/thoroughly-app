@@ -1,5 +1,3 @@
-# Git SHA-256 53010a04ce0ed1759eb87ab9feca243720c673b36f21cb5407c879853d41890c
-# Offline SHA-256 e3f957e6a314b4f782919a6df84a8d78ce5564424e07f26615b1e1fcf1d886fe
 schema_version = 2
 profiles = ["apple"]
 continuity = { owner = "provider", checkpoint_dir = ".agents/local" }

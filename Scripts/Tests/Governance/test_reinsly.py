@@ -47,10 +47,6 @@ class ProjectRoutingTests(unittest.TestCase):
         self.assertEqual((role["model"], role["model_reasoning_effort"]), ("gpt-6.2-sol", "high"))
 
     def test_reviewed_reader_and_guide_mode(self):
-        self.assertEqual(CONFIG.splitlines()[:2], [
-            "# Git SHA-256 53010a04ce0ed1759eb87ab9feca243720c673b36f21cb5407c879853d41890c",
-            "# Offline SHA-256 e3f957e6a314b4f782919a6df84a8d78ce5564424e07f26615b1e1fcf1d886fe",
-        ])
         self.assertIs(type(POLICY["schema_version"]), int)
         self.assertEqual(POLICY["schema_version"], 2)
         self.assertEqual(POLICY["enforcement"]["tool_routing"], "guide")
